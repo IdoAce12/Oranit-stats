@@ -5,7 +5,14 @@ import { useEffect, useMemo, useState } from "react";
 import { loadSeasonBundle } from "@/lib/db";
 import { downloadCsv, seasonTableCsv } from "@/lib/exportCsv";
 import { downloadTableauSeasonWorkbook } from "@/lib/tableauExport";
-import { computeSeasonImpact, computeSeasonMinutesByKey, SeasonImpact } from "@/lib/impactScore";
+import {
+  computeSeasonImpact,
+  computeSeasonMinutesByKey,
+  efficiencyPer90,
+  SeasonImpact,
+} from "@/lib/impactScore";
+import { seasonKingLeaders, toKingPlayer } from "@/lib/seasonKings";
+import type { IfaFixture } from "@/lib/ifa/parse";
 import { computeAttackingPressByKey } from "@/lib/attackingPress";
 import { computeTeamSeasonTrend } from "@/lib/advancedMetrics";
 import { uniqueTrendLabels } from "@/lib/trendLabel";
@@ -32,6 +39,7 @@ import { filterFieldSeasonRows, seasonProfileHref } from "@/lib/gk";
 
 type SortKey =
   | "score"
+  | "efficiency"
   | "perMatch"
   | "goals"
   | "assists"
@@ -53,6 +61,7 @@ type SeasonRow = SeasonImpact & {
 /** מדד יחיד ששולט גם במיון הרשימה וגם בגרף המגמה. */
 const SORT_META: Record<SortKey, { label: string; color: string; trendKey: keyof TrendPoint }> = {
   score: { label: METRIC_LABELS.score, color: METRIC_COLORS.score, trendKey: "score" },
+  efficiency: { label: METRIC_LABELS.efficiency, color: METRIC_COLORS.efficiency, trendKey: "score" },
   perMatch: { label: METRIC_LABELS.perMatch, color: METRIC_COLORS.perMatch, trendKey: "score" },
   goals: { label: METRIC_LABELS.goals, color: METRIC_COLORS.goals, trendKey: "goals" },
   assists: { label: METRIC_LABELS.assists, color: METRIC_COLORS.assists, trendKey: "assists" },
@@ -68,6 +77,7 @@ const SORT_META: Record<SortKey, { label: string; color: string; trendKey: keyof
 
 const METRIC_ORDER: SortKey[] = [
   "score",
+  "efficiency",
   "perMatch",
   "goals",
   "assists",
@@ -98,6 +108,7 @@ const COUNT_KEYS = new Set<SortKey>([
 function sortValue(r: SeasonRow, key: SortKey, mode: RateMode): number {
   if (key === "press") return rateOf(r.press, r.minutes, mode);
   if (key === "minutes") return r.minutes;
+  if (key === "efficiency") return r.efficiency;
   if (COUNT_KEYS.has(key)) {
     const raw = r[key as keyof SeasonImpact];
     return rateOf(typeof raw === "number" ? raw : 0, r.minutes, mode, 1);
@@ -116,6 +127,7 @@ export default function SeasonPage() {
   const [squad, setSquad] = useState<SquadPlayer[]>([]);
   const [matches, setMatches] = useState<Match[]>([]);
   const [substitutions, setSubstitutions] = useState<Substitution[]>([]);
+  const [fixtures, setFixtures] = useState<IfaFixture[]>([]);
   const [matchesCount, setMatchesCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
@@ -141,6 +153,7 @@ export default function SeasonPage() {
         setSquad(bundle.squad);
         setMatches(bundle.matches);
         setSubstitutions(bundle.substitutions);
+        setFixtures(bundle.fixtures);
         setMatchesCount(bundle.matchesCount);
       })
       .catch((e) => setError(e instanceof Error ? e.message : "שגיאה בטעינה"))
@@ -215,13 +228,23 @@ export default function SeasonPage() {
   );
 
   const rows = useMemo(() => {
-    const base = computeSeasonImpact(statsEvents, filteredPlayers, squad, players);
-    const enriched: SeasonRow[] = base.map((r) => ({
-      ...r,
-      minutes: minutesByKey.get(r.key) ?? 0,
-      press: pressByKey.get(r.key)?.press ?? 0,
-      attTackles: pressByKey.get(r.key)?.attTackles ?? 0,
-    }));
+    const base = computeSeasonImpact(statsEvents, filteredPlayers, squad, players, {
+      substitutions: filteredSubs,
+      matches: filteredMatches,
+      fixtures,
+    });
+    const enriched: SeasonRow[] = base.map((r) => {
+      const minutes = minutesByKey.get(r.key) ?? 0;
+      return {
+        ...r,
+        minutes,
+        efficiency: efficiencyPer90(r.score, minutes),
+        attackEfficiency: efficiencyPer90(r.attackScore, minutes),
+        defenseEfficiency: efficiencyPer90(r.defenseScore, minutes),
+        press: pressByKey.get(r.key)?.press ?? 0,
+        attTackles: pressByKey.get(r.key)?.attTackles ?? 0,
+      };
+    });
     const fieldOnly = filterFieldSeasonRows(enriched, squad, players);
     const withActivity = fieldOnly.filter(
       (r) =>
@@ -256,6 +279,9 @@ export default function SeasonPage() {
     rateMode,
     statsEvents,
     players,
+    fixtures,
+    filteredSubs,
+    filteredMatches,
   ]);
 
   const teamTrend = useMemo<TrendPoint[]>(() => {
@@ -321,11 +347,15 @@ export default function SeasonPage() {
 
   const formatCardValue = (row: SeasonRow, value: number) => {
     if (sortKey === "minutes" || sortKey === "matchesPlayed") return value;
-    if (sortKey === "score" || sortKey === "perMatch" || rateMode === "per90") {
+    if (sortKey === "score" || sortKey === "efficiency" || sortKey === "perMatch" || rateMode === "per90") {
       const n =
-        sortKey === "perMatch" ? row.perMatch : sortValue(row, sortKey, rateMode);
+        sortKey === "perMatch"
+          ? row.perMatch
+          : sortKey === "efficiency"
+            ? row.efficiency
+            : sortValue(row, sortKey, rateMode);
       const shown = Number(n.toFixed(1));
-      if (sortKey === "score" || sortKey === "perMatch") {
+      if (sortKey === "score" || sortKey === "efficiency" || sortKey === "perMatch") {
         return `${shown > 0 ? "+" : ""}${shown.toFixed(1)}`;
       }
       return shown;
@@ -444,6 +474,10 @@ export default function SeasonPage() {
         </div>
       )}
 
+      {!loading && rows.length > 0 && (
+        <SeasonOutstanding rows={rows} />
+      )}
+
       {!loading && rows.length > 0 && teamTrend.length > 1 && (
         <section className="card mb-4 p-3">
           <p className="label mb-2">מגמת קבוצה לאורך העונה — {SORT_META[sortKey].label}</p>
@@ -483,7 +517,8 @@ export default function SeasonPage() {
                     />
                   </div>
                   <p className="mt-1 text-[11px] text-[var(--muted-2)]">
-                    {row.matchesPlayed} מש׳ · {row.minutes}׳ · {fmt(row, "goals", rateMode)} שער ·{" "}
+                    {row.matchesPlayed} מש׳ · {row.minutes}׳ · יעילות {row.efficiency > 0 ? "+" : ""}
+                    {row.efficiency.toFixed(1)} · {fmt(row, "goals", rateMode)} שער ·{" "}
                     {fmt(row, "assists", rateMode)} ביש · {fmt(row, "keyPasses", rateMode)} מס״מ ·{" "}
                     {fmt(row, "tackles", rateMode)} חילוץ · לחץ {fmt(row, "press", rateMode)} ·{" "}
                     {fmt(row, "lossesTotal", rateMode)} איבודים · אוויר{" "}
@@ -545,6 +580,7 @@ export default function SeasonPage() {
                       ["aerialWon", "אוויר W–L"],
                       ["groundWon", "קרקע W–L"],
                       ["score", "ציון"],
+                      ["efficiency", "יעילות"],
                       ["perMatch", "ממ׳"],
                     ] as [SortKey, string][]
                   ).map(([k, label]) => (
@@ -617,6 +653,10 @@ export default function SeasonPage() {
                       {rateOf(row.score, row.minutes, rateMode) > 0 ? "+" : ""}
                       {rateOf(row.score, row.minutes, rateMode).toFixed(1)}
                     </td>
+                    <td className="tabular px-1.5 py-2 text-[var(--muted)]">
+                      {row.efficiency > 0 ? "+" : ""}
+                      {row.efficiency.toFixed(1)}
+                    </td>
                     <td className="tabular px-1.5 py-2 text-[var(--muted)]">{row.perMatch.toFixed(1)}</td>
                   </tr>
                 ))}
@@ -626,5 +666,30 @@ export default function SeasonPage() {
         </div>
       )}
     </main>
+  );
+}
+
+function SeasonOutstanding({ rows }: { rows: SeasonRow[] }) {
+  const leaders = seasonKingLeaders(rows.map((r) => toKingPlayer(r))).filter(
+    (l) => l.id === "outstanding" || l.id === "attack" || l.id === "defense"
+  );
+  if (leaders.length === 0) return null;
+  return (
+    <section className="mb-4">
+      <p className="label mb-2">מצטייני העונה</p>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        {leaders.map((leader) => (
+          <article key={leader.id} className="king-card is-king">
+            <p className="king-title">{leader.title}</p>
+            <p className="king-place">{leader.label}</p>
+            <p className="king-value">
+              {leader.value > 0 ? "+" : ""}
+              {leader.value.toFixed(1)} <span>{leader.unit}</span>
+            </p>
+            {leader.detail && <p className="mt-1 text-[11px] text-[var(--muted-2)]">{leader.detail}</p>}
+          </article>
+        ))}
+      </div>
+    </section>
   );
 }

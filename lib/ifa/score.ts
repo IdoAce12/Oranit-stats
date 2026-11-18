@@ -1,3 +1,6 @@
+import { ifaMatchKey, namesMatch, type IfaFixture } from "./parse";
+import type { Match } from "../types";
+
 /** תוצאת התאחדות היא בית–חוץ, כמו עמודת "משחק": בית - חוץ. */
 
 export interface ParsedIfaScore {
@@ -41,4 +44,33 @@ export function homeAwaySides(
     homeGoals: parsed ? parsed.home : null,
     awayGoals: parsed ? parsed.away : null,
   };
+}
+
+export function fixtureForMatch(match: Match, fixtures: IfaFixture[]): IfaFixture | null {
+  const key = match.ifa_key?.trim();
+  if (key) {
+    const byKey = fixtures.find((f) => ifaMatchKey(f.date, f.opponent) === key);
+    if (byKey) return byKey;
+  }
+  return (
+    fixtures.find((f) => f.date === match.match_date && namesMatch(f.opponent, match.opponent)) ??
+    null
+  );
+}
+
+/**
+ * כמה ספגנו לפי תוצאת ההתאחדות. null = אין תוצאה, לא מנחשים.
+ * שער נקי רק כשהערך הוא 0.
+ */
+export function concededGoalsForUs(match: Match, fixtures: IfaFixture[]): number | null {
+  const fixture = fixtureForMatch(match, fixtures);
+  if (!fixture) return null;
+  const sides = homeAwaySides({
+    opponent: fixture.opponent,
+    home: fixture.home,
+    score: fixture.score,
+  });
+  if (sides.homeIsUs) return sides.awayGoals;
+  if (sides.awayIsUs) return sides.homeGoals;
+  return null;
 }

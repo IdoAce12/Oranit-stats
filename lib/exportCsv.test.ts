@@ -11,8 +11,8 @@ describe("coachSheetCsv", () => {
       action("a", "shot", { shot_location: "out_box" }),
     ];
     const csv = coachSheetCsv(events, players, { opponent: "יריבה", matchDate: "2026-01-01" });
-    expect(csv).toContain("איומים ברחבה,איומים מחוץ,איומים");
-    expect(csv.split("\n").some((line) => line.includes("כובש") && line.includes(",1,1,2,"))).toBe(
+    expect(csv).toContain("למסגרת,מחוץ למסגרת,איומים");
+    expect(csv.split("\n").some((line) => line.includes("כובש") && line.includes(",0,2,2,"))).toBe(
       true
     );
   });

@@ -3,6 +3,8 @@ export type ActionType =
   | "tackle"
   | "ball_loss"
   | "shot"
+  | "shot_on"
+  | "shot_off"
   | "goal"
   | "assist"
   | "corner_for"
@@ -12,6 +14,9 @@ export type ActionType =
   | "ground_won"
   | "ground_lost"
   | "gk_save"
+  | "gk_save_regular"
+  | "gk_save_hard"
+  | "gk_save_penalty"
   | "gk_pass_ok"
   | "gk_pass_miss"
   | "gk_exit_ok"
@@ -156,6 +161,8 @@ export const ACTION_LABELS: Record<ActionType, string> = {
   tackle: "חילוץ",
   key_pass: "מסירת מפתח",
   shot: "איום לשער",
+  shot_on: "איום למסגרת",
+  shot_off: "איום מחוץ למסגרת",
   goal: "שער",
   assist: "בישול",
   corner_for: "קרן לזכותנו",
@@ -165,14 +172,17 @@ export const ACTION_LABELS: Record<ActionType, string> = {
   ground_won: "מאבק קרקע · זכה",
   ground_lost: "מאבק קרקע · הפסיד",
   gk_save: "הדיפת מפתח",
+  gk_save_regular: "הצלה רגילה",
+  gk_save_hard: "הצלה קשה",
+  gk_save_penalty: "עצירת פנדל",
   gk_pass_ok: "מסירה · הגיע",
   gk_pass_miss: "מסירה · לא הגיע",
   gk_exit_ok: "יציאה מהשער · טובה",
   gk_exit_bad: "יציאה מהשער · לא טובה",
-  gk_aerial_ok: "כדור גובה · הגיע",
-  gk_aerial_miss: "כדור גובה · לא הגיע",
+  gk_aerial_ok: "יציאה לכדור גובה · מוצלחת",
+  gk_aerial_miss: "יציאה לכדור גובה · לא מוצלחת",
   gk_accurate_pass: "מסירה · הגיע",
-  gk_aerial: "כדור גובה · הגיע",
+  gk_aerial: "יציאה לכדור גובה · מוצלחת",
   gk_exit: "יציאה מהשער · טובה",
 };
 
@@ -205,8 +215,15 @@ export const SHOT_LABELS: Record<ShotLocation, string> = {
 // אילו פעולות דורשות בחירת אזור (הגנה/אמצע/התקפה)
 export const ACTIONS_NEED_ZONE: ActionType[] = ["ball_loss", "tackle", "key_pass"];
 
-// אילו פעולות דורשות תגית בתוך/מחוץ לרחבה
-export const ACTIONS_NEED_SHOT_LOCATION: ActionType[] = ["shot"];
+// היסטורי: איום ישן עם in_box/out_box. בלייב בוחרים למסגרת/מחוץ למסגרת.
+export const ACTIONS_NEED_SHOT_LOCATION: ActionType[] = [];
+
+/** איום בלייב: אחרי בחירת "איום לשער" בוחרים למסגרת / מחוץ למסגרת. */
+export const ACTIONS_NEED_SHOT_OUTCOME: ActionType[] = ["shot"];
+
+export function isShotAction(action: ActionType): boolean {
+  return action === "shot" || action === "shot_on" || action === "shot_off";
+}
 
 // פעולות שהן אירוע קבוצתי (ללא שחקן ספציפי) ונרשמות מיד
 export const TEAM_ACTIONS: ActionType[] = ["corner_for", "corner_against"];

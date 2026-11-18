@@ -30,7 +30,8 @@ import {
 } from "@/lib/formation";
 import {
   GK_OUTCOME_GROUPS,
-  GK_SAVE_ACTION,
+  GK_SAVE_LABEL,
+  GK_SAVE_OUTCOMES,
   playerIsGoalkeeper,
   SQUAD_POSITIONS,
   type GkOutcomeGroup,
@@ -49,7 +50,7 @@ import { tapFeedback } from "@/lib/haptics";
 import { isSupabaseConfigured } from "@/lib/supabaseClient";
 import {
   ACTION_LABELS,
-  ACTIONS_NEED_SHOT_LOCATION,
+  ACTIONS_NEED_SHOT_OUTCOME,
   ACTIONS_NEED_ZONE,
   ActionType,
   DuelKind,
@@ -81,6 +82,8 @@ const ACTION_BTN: Record<ActionType, string> = {
   tackle: "bg-gradient-to-b from-emerald-400 to-emerald-500 text-[#04150e] shadow-[0_10px_30px_-12px_rgba(16,185,129,0.8)]",
   key_pass: "bg-gradient-to-b from-blue-500 to-blue-600 text-white shadow-[0_10px_30px_-12px_rgba(59,130,246,0.8)]",
   shot: "bg-gradient-to-b from-amber-400 to-amber-500 text-[#241a00] shadow-[0_10px_30px_-12px_rgba(245,158,11,0.8)]",
+  shot_on: "bg-gradient-to-b from-amber-400 to-amber-500 text-[#241a00] shadow-[0_10px_30px_-12px_rgba(245,158,11,0.8)]",
+  shot_off: "bg-gradient-to-b from-slate-500 to-slate-700 text-white",
   goal: "bg-gradient-to-b from-violet-500 to-violet-600 text-white shadow-[0_10px_30px_-12px_rgba(139,92,246,0.85)]",
   assist: "bg-gradient-to-b from-cyan-400 to-cyan-500 text-[#042f2e] shadow-[0_10px_30px_-12px_rgba(34,211,238,0.8)]",
   corner_for: "border border-[var(--accent)]/40 bg-[var(--accent)]/10 text-[var(--accent)]",
@@ -90,6 +93,9 @@ const ACTION_BTN: Record<ActionType, string> = {
   ground_won: "bg-gradient-to-b from-lime-400 to-lime-600 text-[#14320a]",
   ground_lost: "bg-gradient-to-b from-orange-500 to-orange-700 text-white",
   gk_save: "bg-gradient-to-b from-violet-400 to-violet-600 text-white shadow-[0_10px_30px_-12px_rgba(139,92,246,0.85)]",
+  gk_save_regular: "bg-gradient-to-b from-violet-300 to-violet-500 text-white",
+  gk_save_hard: "bg-gradient-to-b from-violet-400 to-violet-700 text-white shadow-[0_10px_30px_-12px_rgba(139,92,246,0.85)]",
+  gk_save_penalty: "bg-gradient-to-b from-amber-400 to-amber-600 text-[#241a00]",
   gk_pass_ok: "bg-gradient-to-b from-sky-400 to-sky-600 text-white",
   gk_pass_miss: "bg-gradient-to-b from-slate-500 to-slate-700 text-white",
   gk_exit_ok: "bg-gradient-to-b from-fuchsia-400 to-fuchsia-600 text-white",
@@ -102,7 +108,7 @@ const ACTION_BTN: Record<ActionType, string> = {
 };
 
 type SubPhase = "out" | "in" | null;
-type ModalPhase = "action" | "zone" | "box" | "duel" | "gk_outcome" | null;
+type ModalPhase = "action" | "zone" | "box" | "shot_outcome" | "duel" | "gk_outcome" | "gk_save" | null;
 type PitchEditMode = "off" | "edit";
 
 export default function LivePage() {
@@ -287,9 +293,9 @@ export default function LivePage() {
       setModalPhase("zone");
       return;
     }
-    if (ACTIONS_NEED_SHOT_LOCATION.includes(action)) {
+    if (ACTIONS_NEED_SHOT_OUTCOME.includes(action)) {
       setModalAction(action);
-      setModalPhase("box");
+      setModalPhase("shot_outcome");
       return;
     }
     commit(action, modalPlayerId, null, null);
@@ -842,8 +848,10 @@ export default function LivePage() {
                 {modalPhase === "action" && " · מה קרה?"}
                 {modalPhase === "zone" && modalAction && ` · ${ACTION_LABELS[modalAction]} · אזור?`}
                 {modalPhase === "box" && " · מאיפה הבעיטה?"}
+                {modalPhase === "shot_outcome" && " · למסגרת?"}
                 {modalPhase === "duel" && duelKind && ` · ${DUEL_KIND_LABELS[duelKind]} · תוצאה?`}
                 {modalPhase === "gk_outcome" && gkGroup && ` · ${gkGroup.label} · תוצאה?`}
+                {modalPhase === "gk_save" && " · איזה הצלה?"}
               </span>
               <button onClick={closeModal} className="btn btn-ghost h-8 px-3 text-sm">
                 בטל
@@ -854,10 +862,13 @@ export default function LivePage() {
               <div className="flex flex-col gap-2.5">
                 <button
                   type="button"
-                  onClick={() => onActionPick(GK_SAVE_ACTION)}
-                  className={`btn rounded-2xl py-7 text-lg ${ACTION_BTN[GK_SAVE_ACTION]}`}
+                  onClick={() => {
+                    tapFeedback(8);
+                    setModalPhase("gk_save");
+                  }}
+                  className={`btn rounded-2xl py-7 text-lg ${ACTION_BTN.gk_save}`}
                 >
-                  {ACTION_LABELS[GK_SAVE_ACTION]}
+                  {GK_SAVE_LABEL}
                 </button>
                 {GK_OUTCOME_GROUPS.map((group) => (
                   <button
@@ -871,6 +882,21 @@ export default function LivePage() {
                     className={`btn rounded-2xl py-7 text-lg ${ACTION_BTN[group.ok]}`}
                   >
                     {group.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {modalPhase === "gk_save" && (
+              <div className="flex flex-col gap-2.5">
+                {GK_SAVE_OUTCOMES.map((outcome) => (
+                  <button
+                    key={outcome.action}
+                    type="button"
+                    onClick={() => onActionPick(outcome.action)}
+                    className={`btn rounded-2xl py-8 text-xl font-black ${ACTION_BTN[outcome.action]}`}
+                  >
+                    {outcome.label}
                   </button>
                 ))}
               </div>
@@ -973,6 +999,25 @@ export default function LivePage() {
                     {ZONE_LABELS[z]}
                   </button>
                 ))}
+              </div>
+            )}
+
+            {modalPhase === "shot_outcome" && (
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => commit("shot_on", modalPlayerId, null, null)}
+                  className={`btn rounded-2xl py-9 text-lg ${ACTION_BTN.shot_on}`}
+                >
+                  {ACTION_LABELS.shot_on}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => commit("shot_off", modalPlayerId, null, null)}
+                  className={`btn rounded-2xl py-9 text-lg ${ACTION_BTN.shot_off}`}
+                >
+                  {ACTION_LABELS.shot_off}
+                </button>
               </div>
             )}
 

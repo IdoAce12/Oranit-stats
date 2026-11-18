@@ -38,7 +38,12 @@ export function scaleSeasonForRadar(row: SeasonImpact, minutes: number, mode: Ra
     tackles: n(row.tackles),
     lossesTotal: n(row.lossesTotal),
     shotsInBox: n(row.shotsInBox),
+    shotsOutBox: n(row.shotsOutBox),
+    shotsOnTarget: n(row.shotsOnTarget),
+    shotsOffTarget: n(row.shotsOffTarget),
     score: n(row.score),
+    attackScore: n(row.attackScore),
+    defenseScore: n(row.defenseScore),
     matchesPlayed: 1,
   };
 }

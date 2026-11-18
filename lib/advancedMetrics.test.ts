@@ -95,7 +95,7 @@ describe("computeTeamSeasonTrend", () => {
     expect(trend[1].matchesPlayed).toBe(2);
     expect(trend[0].goals).toBe(1);
     expect(trend[0].assists).toBe(1);
-    expect(trend[0].score).toBe(4);
+    expect(trend[0].score).toBe(17);
     expect(trend[1].keyPasses).toBe(1);
     expect(trend[1].tackles).toBe(1);
     expect(trend[1].losses).toBe(1);

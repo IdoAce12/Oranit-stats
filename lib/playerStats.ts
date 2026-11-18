@@ -1,6 +1,6 @@
-import { addGkCount, emptyGkCounts, type GkCountBag } from "./gk";
-import { Match, MatchEvent, Player, Substitution, Zone } from "./types";
-import { scoreForEvent } from "./impactScore";
+import { addGkCount, emptyGkCounts, pickCleanSheetGoalkeeper, type GkCountBag } from "./gk";
+import { isShotAction, Match, MatchEvent, Player, SquadPlayer, Substitution, Zone } from "./types";
+import { CLEAN_SHEET_POINTS, efficiencyPer90, scoreForEvent } from "./impactScore";
 import { computePlayingMinutes, resolveFinalMinute } from "./playingMinutes";
 
 function emptyZones(): Record<Zone, number> {
@@ -22,7 +22,10 @@ export interface PlayerMatchStats extends GkCountBag {
   keyPassesTotal: number;
   shotsInBox: number;
   shotsOutBox: number;
+  shotsOnTarget: number;
+  shotsOffTarget: number;
   shotsTotal: number;
+  efficiency: number;
   aerialWon: number;
   aerialLost: number;
   groundWon: number;
@@ -52,18 +55,15 @@ function emptyRow(player: Player | null, playerId: string | null): PlayerMatchSt
     keyPassesTotal: 0,
     shotsInBox: 0,
     shotsOutBox: 0,
+    shotsOnTarget: 0,
+    shotsOffTarget: 0,
     shotsTotal: 0,
+    efficiency: 0,
     aerialWon: 0,
     aerialLost: 0,
     groundWon: 0,
     groundLost: 0,
-    gkSaves: 0,
-    gkPassOk: 0,
-    gkPassMiss: 0,
-    gkAerialOk: 0,
-    gkAerialMiss: 0,
-    gkExitOk: 0,
-    gkExitBad: 0,
+    ...emptyGkCounts(),
     actionsTotal: 0,
     score: 0,
     minutesPlayed: 0,
@@ -80,6 +80,8 @@ export function computePlayerMatchStats(
     substitutions?: Substitution[];
     match?: Match | null;
     liveFinalMinute?: number;
+    concededGoals?: number | null;
+    squad?: SquadPlayer[];
   }
 ): PlayerMatchStats[] {
   const byId = new Map(players.map((p) => [p.id, p]));
@@ -114,9 +116,13 @@ export function computePlayerMatchStats(
     } else if (ev.action_type === "key_pass") {
       if (ev.zone) row.keyPasses[ev.zone] += 1;
       row.keyPassesTotal += 1;
-    } else if (ev.action_type === "shot") {
-      if (ev.shot_location === "in_box") row.shotsInBox += 1;
-      else row.shotsOutBox += 1;
+    } else if (isShotAction(ev.action_type)) {
+      if (ev.action_type === "shot_on") row.shotsOnTarget += 1;
+      else if (ev.action_type === "shot_off" || ev.action_type === "shot") row.shotsOffTarget += 1;
+      if (ev.action_type === "shot") {
+        if (ev.shot_location === "in_box") row.shotsInBox += 1;
+        else row.shotsOutBox += 1;
+      }
       row.shotsTotal += 1;
     } else if (ev.action_type === "aerial_won") {
       row.aerialWon += 1;
@@ -146,6 +152,23 @@ export function computePlayerMatchStats(
     row.isStarter = mins.started;
   }
 
+  if (options?.concededGoals === 0) {
+    const minutesById = new Map<string, number>();
+    for (const [id, row] of map) minutesById.set(id, row.minutesPlayed);
+    const gk = pickCleanSheetGoalkeeper(players, minutesById, options.squad ?? []);
+    if (gk) {
+      const row = map.get(gk.id);
+      if (row) {
+        row.gkCleanSheets += 1;
+        row.score += CLEAN_SHEET_POINTS;
+      }
+    }
+  }
+
+  for (const row of map.values()) {
+    row.efficiency = efficiencyPer90(row.score, row.minutesPlayed);
+  }
+
   return Array.from(map.values()).sort((a, b) => {
     if (b.minutesPlayed !== a.minutesPlayed) return b.minutesPlayed - a.minutesPlayed;
     if (b.goals !== a.goals) return b.goals - a.goals;
@@ -167,6 +190,8 @@ export interface TeamMatchTotals extends GkCountBag {
   keyPasses: number;
   shotsInBox: number;
   shotsOutBox: number;
+  shotsOnTarget: number;
+  shotsOffTarget: number;
   aerialWon: number;
   aerialLost: number;
   groundWon: number;
@@ -184,6 +209,8 @@ export function computeTeamTotals(events: MatchEvent[]): TeamMatchTotals {
   let keyPasses = 0;
   let shotsInBox = 0;
   let shotsOutBox = 0;
+  let shotsOnTarget = 0;
+  let shotsOffTarget = 0;
   let aerialWon = 0;
   let aerialLost = 0;
   let groundWon = 0;
@@ -196,7 +223,10 @@ export function computeTeamTotals(events: MatchEvent[]): TeamMatchTotals {
     if (e.action_type === "ball_loss" && e.zone) losses[e.zone] += 1;
     if (e.action_type === "tackle" && e.zone) tackles[e.zone] += 1;
     if (e.action_type === "key_pass") keyPasses += 1;
+    if (e.action_type === "shot_on") shotsOnTarget += 1;
+    if (e.action_type === "shot_off") shotsOffTarget += 1;
     if (e.action_type === "shot") {
+      shotsOffTarget += 1;
       if (e.shot_location === "in_box") shotsInBox += 1;
       else shotsOutBox += 1;
     }
@@ -219,6 +249,8 @@ export function computeTeamTotals(events: MatchEvent[]): TeamMatchTotals {
     keyPasses,
     shotsInBox,
     shotsOutBox,
+    shotsOnTarget,
+    shotsOffTarget,
     aerialWon,
     aerialLost,
     groundWon,

@@ -84,12 +84,17 @@ export function GkCardSheet({ stats, events, opponent, onClose }: Props) {
           <p className="mt-1 text-xs text-[var(--muted)]">
             {stats.minutesPlayed} דקות
             {stats.isStarter ? " · פותח" : " · ספסל"}
+            {" · "}
+            יעילות {stats.efficiency > 0 ? "+" : ""}
+            {stats.efficiency.toFixed(1)}
           </p>
         </div>
 
-        <div className="mb-3 grid grid-cols-2 gap-2">
-          <BigStat value={stats.gkSaves} label="הדיפת מפתח" tone="violet" />
-          <BigStat value={stats.minutesPlayed} label="דקות" tone="accent" />
+        <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <BigStat value={stats.gkSaveRegular} label="הצלה רגילה" tone="violet" />
+          <BigStat value={stats.gkSaveHard} label="הצלה קשה" tone="violet" />
+          <BigStat value={stats.gkSavePenalty} label="עצירת פנדל" tone="accent" />
+          <BigStat value={stats.gkCleanSheets} label="שער נקי" tone="accent" />
         </div>
 
         <OutcomeCard
@@ -101,11 +106,11 @@ export function GkCardSheet({ stats, events, opponent, onClose }: Props) {
           rate={pct(stats.gkPassOk, passTotal)}
         />
         <OutcomeCard
-          title="כדור גובה"
+          title="יציאה לכדור גובה"
           ok={stats.gkAerialOk}
           miss={stats.gkAerialMiss}
-          okLabel="הגיע"
-          missLabel="לא הגיע"
+          okLabel="מוצלחת"
+          missLabel="לא מוצלחת"
           rate={pct(stats.gkAerialOk, aerialTotal)}
         />
         <OutcomeCard

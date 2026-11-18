@@ -1,41 +1,63 @@
 import { describe, expect, it } from "vitest";
 import {
+  CLEAN_SHEET_POINTS,
   computeImpact,
   computePlayerSeasonMatches,
   computeSeasonImpact,
   computeSeasonMinutesByKey,
+  efficiencyPer90,
   explainImpact,
   scoreForEvent,
 } from "./impactScore";
 import { action, makeEvent, makeMatch, makePlayer, makeSquadPlayer, makeSub } from "./testHelpers";
+import { ifaMatchKey, type IfaFixture } from "./ifa/parse";
+
+describe("efficiencyPer90", () => {
+  it("מנרמל נקודות ל־90 דקות ושומר על דקות 0", () => {
+    expect(efficiencyPer90(20, 90)).toBe(20);
+    expect(efficiencyPer90(15, 45)).toBe(30);
+    expect(efficiencyPer90(10, 0)).toBe(0);
+  });
+});
 
 describe("scoreForEvent", () => {
-  it("מנקד פעולות לפי המשקולות", () => {
-    expect(scoreForEvent(action("p", "key_pass", { zone: "mid" }))).toBe(1);
-    expect(scoreForEvent(action("p", "goal"))).toBe(2);
-    expect(scoreForEvent(action("p", "assist"))).toBe(2);
+  it("מנקד פעולות לפי המשקולות החדשות", () => {
+    expect(scoreForEvent(action("p", "goal"))).toBe(10);
+    expect(scoreForEvent(action("p", "assist"))).toBe(7);
+    expect(scoreForEvent(action("p", "key_pass", { zone: "mid" }))).toBe(3);
+    expect(scoreForEvent(action("p", "shot_on"))).toBe(3);
+    expect(scoreForEvent(action("p", "shot_off"))).toBe(2);
+    expect(scoreForEvent(action("p", "tackle", { zone: "def" }))).toBe(2);
+    expect(scoreForEvent(action("p", "ball_loss", { zone: "att" }))).toBe(-1);
   });
 
-  it("חילוץ תלוי אזור", () => {
-    expect(scoreForEvent(action("p", "tackle", { zone: "def" }))).toBe(1.5);
-    expect(scoreForEvent(action("p", "tackle", { zone: "mid" }))).toBe(1);
-    expect(scoreForEvent(action("p", "tackle", { zone: "att" }))).toBe(0.5);
+  it("חילוץ ואיבוד לא תלויים באזור", () => {
+    expect(scoreForEvent(action("p", "tackle", { zone: "def" }))).toBe(2);
+    expect(scoreForEvent(action("p", "tackle", { zone: "mid" }))).toBe(2);
+    expect(scoreForEvent(action("p", "tackle", { zone: "att" }))).toBe(2);
+    expect(scoreForEvent(action("p", "ball_loss", { zone: "def" }))).toBe(-1);
+    expect(scoreForEvent(action("p", "ball_loss"))).toBe(-1);
   });
 
-  it("איבוד כדור לפי אזור", () => {
-    expect(scoreForEvent(action("p", "ball_loss", { zone: "def" }))).toBe(-1.5);
-    expect(scoreForEvent(action("p", "ball_loss", { zone: "mid" }))).toBe(-1);
-    expect(scoreForEvent(action("p", "ball_loss", { zone: "att" }))).toBe(-0.5);
+  it("איום ישן בלי on/off נספר כמחוץ למסגרת +2", () => {
+    expect(scoreForEvent(action("p", "shot", { shot_location: "in_box" }))).toBe(2);
+    expect(scoreForEvent(action("p", "shot", { shot_location: "out_box" }))).toBe(2);
   });
 
-  it("איום מתוך הרחבה שווה נקודה, מבחוץ חצי", () => {
-    expect(scoreForEvent(action("p", "shot", { shot_location: "in_box" }))).toBe(1);
-    expect(scoreForEvent(action("p", "shot", { shot_location: "out_box" }))).toBe(0.5);
-  });
-
-  it("קרנות לא משפיעות על שחקן", () => {
+  it("קרנות ומסירות שוער לא מנקדות", () => {
     expect(scoreForEvent(action("p", "corner_for"))).toBe(0);
     expect(scoreForEvent(action("p", "corner_against"))).toBe(0);
+    expect(scoreForEvent(action("p", "gk_pass_ok"))).toBe(0);
+    expect(scoreForEvent(action("p", "gk_exit_ok"))).toBe(0);
+  });
+
+  it("ממפה פעולות שוער ישנות", () => {
+    expect(scoreForEvent(action("p", "gk_save"))).toBe(4);
+    expect(scoreForEvent(action("p", "gk_save_regular"))).toBe(2);
+    expect(scoreForEvent(action("p", "gk_save_hard"))).toBe(4);
+    expect(scoreForEvent(action("p", "gk_save_penalty"))).toBe(8);
+    expect(scoreForEvent(action("p", "gk_aerial_ok"))).toBe(2);
+    expect(scoreForEvent(action("p", "gk_aerial_miss"))).toBe(-2);
   });
 });
 
@@ -52,11 +74,11 @@ describe("computeImpact", () => {
     ];
     const res = computeImpact(events, players);
     expect(res[0].playerId).toBe("a");
-    expect(res[0].score).toBe(3);
+    expect(res[0].score).toBe(13);
     expect(res[0].goals).toBe(1);
     expect(res[0].keyPasses).toBe(1);
     const dan = res.find((r) => r.playerId === "b")!;
-    expect(dan.score).toBe(-1.5);
+    expect(dan.score).toBe(-1);
     expect(dan.lossesByZone.def).toBe(1);
   });
 
@@ -86,8 +108,8 @@ describe("computeSeasonImpact", () => {
     expect(row.goals).toBe(2);
     expect(row.assists).toBe(1);
     expect(row.matchesPlayed).toBe(2);
-    expect(row.score).toBe(6);
-    expect(row.perMatch).toBeCloseTo(3);
+    expect(row.score).toBe(27);
+    expect(row.perMatch).toBeCloseTo(13.5);
   });
 
   it("מפזר חילוצים לפי אזור כמו איבודים", () => {
@@ -186,7 +208,8 @@ describe("computeSeasonImpact", () => {
     const row = computeSeasonImpact(events, players, squad)[0];
     expect(row.shotsInBox).toBe(2);
     expect(row.shotsOutBox).toBe(2);
-    expect(row.score).toBe(3);
+    expect(row.shotsOffTarget).toBe(4);
+    expect(row.score).toBe(8);
   });
 
   it("מפצל איבודים לפי אזור", () => {
@@ -233,7 +256,7 @@ describe("explainImpact", () => {
     const rows = explainImpact(events);
     const goals = rows.find((r) => r.key === "goal")!;
     expect(goals.count).toBe(2);
-    expect(goals.total).toBe(4);
+    expect(goals.total).toBe(20);
     const aerial = rows.find((r) => r.key === "aerial_lost")!;
     expect(aerial.total).toBe(-1);
   });
@@ -282,5 +305,87 @@ describe("computePlayerSeasonMatches", () => {
     expect(lines[0].matchId).toBe("m2");
     expect(lines[0].assists).toBe(1);
     expect(lines[1].goals).toBe(1);
+  });
+});
+
+describe("buckets and clean sheets", () => {
+  it("מפריד ציון התקפי והגנתי", () => {
+    const squad = [makeSquadPlayer({ id: "sq1", shirt_number: 9, name: "רועי" })];
+    const players = [makePlayer({ id: "p1", squad_player_id: "sq1" })];
+    const events = [
+      action("p1", "goal"),
+      action("p1", "assist"),
+      action("p1", "key_pass"),
+      action("p1", "shot_on"),
+      action("p1", "tackle"),
+      action("p1", "ball_loss"),
+      action("p1", "ground_won"),
+    ];
+    const row = computeSeasonImpact(events, players, squad)[0];
+    expect(row.attackScore).toBe(10 + 7 + 3 + 3);
+    expect(row.defenseScore).toBe(2 - 1 + 1);
+    expect(row.score).toBe(row.attackScore + row.defenseScore);
+  });
+
+  it("מעניק שער נקי לפי תוצאת התאחדות לשוער עם דקות", () => {
+    const squad = [makeSquadPlayer({ id: "gk1", shirt_number: 1, name: "דני", position: "שוער" })];
+    const match = makeMatch({
+      id: "m1",
+      opponent: "טוברוק",
+      match_date: "2026-01-01",
+      ifa_key: ifaMatchKey("2026-01-01", "טוברוק"),
+      final_half: 2,
+      final_minute: 90,
+    });
+    const players = [
+      makePlayer({
+        id: "gk",
+        match_id: "m1",
+        squad_player_id: "gk1",
+        shirt_number: 1,
+        name: "דני",
+        position: "שוער",
+        is_starter: true,
+      }),
+    ];
+    const fixtures: IfaFixture[] = [
+      {
+        date: "2026-01-01",
+        opponent: "טוברוק",
+        home: true,
+        venue: "",
+        time: "20:00",
+        score: "2-0",
+        gameId: "1",
+      },
+    ];
+    const row = computeSeasonImpact([], players, squad, players, {
+      matches: [match],
+      substitutions: [],
+      fixtures,
+    })[0];
+    expect(row.gkCleanSheets).toBe(1);
+    expect(row.score).toBe(CLEAN_SHEET_POINTS);
+  });
+
+  it("לא מנחש שער נקי בלי תוצאת התאחדות", () => {
+    const squad = [makeSquadPlayer({ id: "gk1", shirt_number: 1, name: "דני", position: "שוער" })];
+    const match = makeMatch({ id: "m1", opponent: "טוברוק", match_date: "2026-01-01", final_half: 2, final_minute: 90 });
+    const players = [
+      makePlayer({
+        id: "gk",
+        match_id: "m1",
+        squad_player_id: "gk1",
+        position: "שוער",
+        is_starter: true,
+      }),
+    ];
+    const row = computeSeasonImpact([], players, squad, players, {
+      matches: [match],
+      substitutions: [],
+      fixtures: [],
+    })[0];
+    expect(row.gkCleanSheets).toBe(0);
+    expect(row.score).toBe(0);
   });
 });

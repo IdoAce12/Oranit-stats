@@ -66,7 +66,7 @@ function tableMinutes(stats: PlayerMatchStats[]): string[] {
 function tableScores(stats: PlayerMatchStats[]): string[] {
   const lines = [
     "=== דוח ציון (Impact) ===",
-    joinRow(["מקום", "מס׳", "שם", "ציון", "דקות", "שערים", "בישולים", "חילוצים", "איבודים", "מס״מ"]),
+    joinRow(["מקום", "מס׳", "שם", "ציון", "יעילות", "דקות", "שערים", "בישולים", "חילוצים", "איבודים", "מס״מ"]),
   ];
   const sorted = [...stats]
     .filter((r) => r.playerId !== null)
@@ -77,6 +77,7 @@ function tableScores(stats: PlayerMatchStats[]): string[] {
         i + 1,
         ...playerRef(row),
         formatScore(row.score),
+        formatScore(row.efficiency),
         row.minutesPlayed,
         row.goals,
         row.assists,
@@ -198,16 +199,33 @@ function tableKeyPasses(stats: PlayerMatchStats[], teamKeyPasses: number): strin
 function tableShots(stats: PlayerMatchStats[], team: ReturnType<typeof computeTeamTotals>): string[] {
   const lines = [
     "=== טבלת איומים לשער ===",
-    joinRow(["מס׳", "שם", "דקות", "מתוך הרחבה", "מחוץ לרחבה", "סה״כ"]),
+    joinRow(["מס׳", "שם", "דקות", "למסגרת", "מחוץ למסגרת", "ברחבה (ישן)", "מחוץ (ישן)", "סה״כ"]),
   ];
   for (const row of [...stats].sort((a, b) => b.shotsTotal - a.shotsTotal)) {
     if (row.playerId === null) continue;
     lines.push(
-      joinRow([...playerRef(row), row.minutesPlayed, row.shotsInBox, row.shotsOutBox, row.shotsTotal])
+      joinRow([
+        ...playerRef(row),
+        row.minutesPlayed,
+        row.shotsOnTarget,
+        row.shotsOffTarget,
+        row.shotsInBox,
+        row.shotsOutBox,
+        row.shotsTotal,
+      ])
     );
   }
   lines.push(
-    joinRow(["", "סה״כ", "", team.shotsInBox, team.shotsOutBox, team.shotsInBox + team.shotsOutBox])
+    joinRow([
+      "",
+      "סה״כ",
+      "",
+      team.shotsOnTarget,
+      team.shotsOffTarget,
+      team.shotsInBox,
+      team.shotsOutBox,
+      team.shotsOnTarget + team.shotsOffTarget,
+    ])
   );
   return lines;
 }
@@ -239,7 +257,7 @@ function tableDuels(stats: PlayerMatchStats[]): string[] {
 function tableGoalkeepers(stats: PlayerMatchStats[]): string[] {
   const lines = [
     "=== דוח שוערים ===",
-    joinRow(["מס׳", "שם", "דקות", "הדיפות", "מסירה הגיע", "מסירה לא הגיע", "גובה הגיע", "גובה לא הגיע", "יציאה טובה", "יציאה לא טובה", "ציון"]),
+    joinRow(["מס׳", "שם", "דקות", "הצלה רגילה", "הצלה קשה", "פנדל", "שער נקי", "גובה מוצלח", "גובה לא", "ציון", "יעילות"]),
   ];
   const list = stats.filter((row) => gkCountsTotal(row) > 0);
   if (list.length === 0) {
@@ -251,14 +269,14 @@ function tableGoalkeepers(stats: PlayerMatchStats[]): string[] {
       joinRow([
         ...playerRef(row),
         row.minutesPlayed,
-        row.gkSaves,
-        row.gkPassOk,
-        row.gkPassMiss,
+        row.gkSaveRegular,
+        row.gkSaveHard,
+        row.gkSavePenalty,
+        row.gkCleanSheets,
         row.gkAerialOk,
         row.gkAerialMiss,
-        row.gkExitOk,
-        row.gkExitBad,
         formatScore(row.score),
+        formatScore(row.efficiency),
       ])
     );
   }
@@ -309,7 +327,7 @@ export function coachSheetCsv(
   lines.push("תובנות");
   for (const i of summary.insights) lines.push(joinRow([i.text]));
   lines.push("");
-  lines.push(joinRow(["מס׳", "שם", "ציון", "דקות", "שערים", "בישולים", "איבודים כלליים", "חילוצים", "מס״מ", "איומים ברחבה", "איומים מחוץ", "איומים", "אוויר זכה", "אוויר הפסיד", "קרקע זכה", "קרקע הפסיד"]));
+  lines.push(joinRow(["מס׳", "שם", "ציון", "יעילות", "דקות", "שערים", "בישולים", "איבודים כלליים", "חילוצים", "מס״מ", "למסגרת", "מחוץ למסגרת", "איומים", "אוויר זכה", "אוויר הפסיד", "קרקע זכה", "קרקע הפסיד"]));
   for (const r of [...stats].sort(
     (a, b) => b.score - a.score || b.goals - a.goals || b.assists - a.assists
   )) {
@@ -318,14 +336,15 @@ export function coachSheetCsv(
         r.shirtNumber,
         r.name,
         formatScore(r.score),
+        formatScore(r.efficiency),
         r.minutesPlayed,
         r.goals,
         r.assists,
         r.lossesTotal,
         r.tacklesTotal,
         r.keyPassesTotal,
-        r.shotsInBox,
-        r.shotsOutBox,
+        r.shotsOnTarget,
+        r.shotsOffTarget,
         r.shotsTotal,
         r.aerialWon,
         r.aerialLost,
@@ -444,8 +463,10 @@ export function seasonTableCsv(rows: SeasonImpact[]): string {
       "אוויר הפסיד",
       "קרקע זכה",
       "קרקע הפסיד",
-      "איומים ברחבה",
+      "למסגרת",
+      "מחוץ למסגרת",
       "ציון",
+      "יעילות",
       "ממוצע למשחק",
     ]),
   ];
@@ -465,8 +486,10 @@ export function seasonTableCsv(rows: SeasonImpact[]): string {
         r.aerialLost,
         r.groundWon,
         r.groundLost,
-        r.shotsInBox,
+        r.shotsOnTarget,
+        r.shotsOffTarget,
         Number(r.score.toFixed(1)),
+        Number(r.efficiency.toFixed(1)),
         Number(r.perMatch.toFixed(1)),
       ])
     );

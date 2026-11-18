@@ -5,14 +5,15 @@ import { updateEventPlayer } from "@/lib/db";
 import { deleteRemote, enqueue, flushQueue, removeFromQueue } from "@/lib/eventQueue";
 import {
   GK_OUTCOME_GROUPS,
-  GK_SAVE_ACTION,
+  GK_SAVE_LABEL,
+  GK_SAVE_OUTCOMES,
   isGkAction,
   playerIsGoalkeeper,
   type GkOutcomeGroup,
 } from "@/lib/gk";
 import {
   ACTION_LABELS,
-  ACTIONS_NEED_SHOT_LOCATION,
+  ACTIONS_NEED_SHOT_OUTCOME,
   ACTIONS_NEED_ZONE,
   ActionType,
   DuelKind,
@@ -40,6 +41,8 @@ const ACTION_BTN: Record<ActionType, string> = {
   tackle: "bg-gradient-to-b from-emerald-400 to-emerald-500 text-[#04150e]",
   key_pass: "bg-gradient-to-b from-blue-500 to-blue-600 text-white",
   shot: "bg-gradient-to-b from-amber-400 to-amber-500 text-[#241a00]",
+  shot_on: "bg-gradient-to-b from-amber-400 to-amber-500 text-[#241a00]",
+  shot_off: "bg-gradient-to-b from-slate-500 to-slate-700 text-white",
   goal: "bg-gradient-to-b from-violet-500 to-violet-600 text-white",
   assist: "bg-gradient-to-b from-cyan-400 to-cyan-500 text-[#042f2e]",
   corner_for: "border border-[var(--accent)]/40 bg-[var(--accent)]/10 text-[var(--accent)]",
@@ -49,6 +52,9 @@ const ACTION_BTN: Record<ActionType, string> = {
   ground_won: "bg-gradient-to-b from-lime-400 to-lime-600 text-[#14320a]",
   ground_lost: "bg-gradient-to-b from-orange-500 to-orange-700 text-white",
   gk_save: "bg-gradient-to-b from-violet-400 to-violet-600 text-white",
+  gk_save_regular: "bg-gradient-to-b from-violet-300 to-violet-500 text-white",
+  gk_save_hard: "bg-gradient-to-b from-violet-400 to-violet-700 text-white",
+  gk_save_penalty: "bg-gradient-to-b from-amber-400 to-amber-600 text-[#241a00]",
   gk_pass_ok: "bg-gradient-to-b from-sky-400 to-sky-600 text-white",
   gk_pass_miss: "bg-gradient-to-b from-slate-500 to-slate-700 text-white",
   gk_exit_ok: "bg-gradient-to-b from-fuchsia-400 to-fuchsia-600 text-white",
@@ -60,7 +66,7 @@ const ACTION_BTN: Record<ActionType, string> = {
   gk_exit: "bg-gradient-to-b from-fuchsia-400 to-fuchsia-600 text-white",
 };
 
-type AddPhase = "pick" | "action" | "zone" | "box" | "duel" | "gk_outcome";
+type AddPhase = "pick" | "action" | "zone" | "box" | "shot_outcome" | "duel" | "gk_outcome" | "gk_save";
 
 function sortChronological(events: MatchEvent[]): MatchEvent[] {
   return [...events].sort(
@@ -195,9 +201,9 @@ export function ReportEventLog({
       setAddPhase("zone");
       return;
     }
-    if (ACTIONS_NEED_SHOT_LOCATION.includes(action)) {
+    if (ACTIONS_NEED_SHOT_OUTCOME.includes(action)) {
       setAddAction(action);
-      setAddPhase("box");
+      setAddPhase("shot_outcome");
       return;
     }
     void commitNew(action, addPlayerId, null, null);
@@ -465,10 +471,10 @@ export function ReportEventLog({
               <div className="flex flex-col gap-2.5">
                 <button
                   type="button"
-                  onClick={() => onActionPick(GK_SAVE_ACTION)}
-                  className={`btn rounded-2xl py-7 text-lg ${ACTION_BTN[GK_SAVE_ACTION]}`}
+                  onClick={() => setAddPhase("gk_save")}
+                  className={`btn rounded-2xl py-7 text-lg ${ACTION_BTN.gk_save}`}
                 >
-                  {ACTION_LABELS[GK_SAVE_ACTION]}
+                  {GK_SAVE_LABEL}
                 </button>
                 {GK_OUTCOME_GROUPS.map((group) => (
                   <button
@@ -481,6 +487,21 @@ export function ReportEventLog({
                     className={`btn rounded-2xl py-7 text-lg ${ACTION_BTN[group.ok]}`}
                   >
                     {group.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {addPhase === "gk_save" && (
+              <div className="flex flex-col gap-2.5">
+                {GK_SAVE_OUTCOMES.map((outcome) => (
+                  <button
+                    key={outcome.action}
+                    type="button"
+                    onClick={() => onActionPick(outcome.action)}
+                    className={`btn rounded-2xl py-8 text-xl font-black ${ACTION_BTN[outcome.action]}`}
+                  >
+                    {outcome.label}
                   </button>
                 ))}
               </div>
@@ -590,6 +611,25 @@ export function ReportEventLog({
                     {ZONE_LABELS[z]}
                   </button>
                 ))}
+              </div>
+            )}
+
+            {addPhase === "shot_outcome" && (
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => void commitNew("shot_on", addPlayerId, null, null)}
+                  className={`btn rounded-2xl py-9 text-lg ${ACTION_BTN.shot_on}`}
+                >
+                  {ACTION_LABELS.shot_on}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void commitNew("shot_off", addPlayerId, null, null)}
+                  className={`btn rounded-2xl py-9 text-lg ${ACTION_BTN.shot_off}`}
+                >
+                  {ACTION_LABELS.shot_off}
+                </button>
               </div>
             )}
 

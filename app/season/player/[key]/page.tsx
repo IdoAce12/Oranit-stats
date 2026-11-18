@@ -8,9 +8,12 @@ import {
   computePlayerSeasonMatches,
   computeSeasonImpact,
   computeSeasonMinutesByKey,
+  efficiencyPer90,
+  emptySeasonImpact,
   explainImpact,
   type SeasonImpact,
 } from "@/lib/impactScore";
+import type { IfaFixture } from "@/lib/ifa/parse";
 import { findRowByPlayerKey, playerMatchesKey } from "@/lib/playerKey";
 import { isSupabaseConfigured } from "@/lib/supabaseClient";
 import { MATCH_TYPE_LABELS, Match, MatchEvent, Player, SquadPlayer, Substitution } from "@/lib/types";
@@ -26,7 +29,7 @@ import { matchIdsForTypes, OFFICIAL_MATCH_TYPES } from "@/lib/matchFilter";
 import { withTimeout } from "@/lib/withTimeout";
 import { uniqueTrendLabels } from "@/lib/trendLabel";
 import { METRIC_COLORS, METRIC_LABELS, MetricKey } from "@/lib/trendMetrics";
-import { emptyGkCounts, isGkSeasonIdentity } from "@/lib/gk";
+import { isGkSeasonIdentity } from "@/lib/gk";
 
 const PLAYER_TREND_METRICS: MetricKey[] = [
   "score",
@@ -40,30 +43,12 @@ const PLAYER_TREND_METRICS: MetricKey[] = [
 const LOAD_TIMEOUT_MS = 12000;
 
 function emptySeasonRow(base: SeasonImpact): SeasonImpact {
-  return {
-    ...base,
-    score: 0,
-    matchesPlayed: 0,
-    keyPasses: 0,
-    goals: 0,
-    assists: 0,
-    tackles: 0,
-    lossesTotal: 0,
-    defLosses: 0,
-    midLosses: 0,
-    attLosses: 0,
-    shotsInBox: 0,
-    shotsOutBox: 0,
-    aerialWon: 0,
-    aerialLost: 0,
-    groundWon: 0,
-    groundLost: 0,
-    defTackles: 0,
-    midTackles: 0,
-    attTackles: 0,
-    ...emptyGkCounts(),
-    perMatch: 0,
-  };
+  return emptySeasonImpact({
+    key: base.key,
+    label: base.label,
+    shirtNumber: base.shirtNumber,
+    squadPlayerId: base.squadPlayerId,
+  });
 }
 
 export default function SeasonPlayerPage() {
@@ -77,6 +62,7 @@ export default function SeasonPlayerPage() {
   const [squad, setSquad] = useState<SquadPlayer[]>([]);
   const [matches, setMatches] = useState<Match[]>([]);
   const [substitutions, setSubstitutions] = useState<Substitution[]>([]);
+  const [fixtures, setFixtures] = useState<IfaFixture[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [trendMetric, setTrendMetric] = useState<MetricKey>("score");
@@ -96,6 +82,7 @@ export default function SeasonPlayerPage() {
         setSquad(bundle.squad);
         setMatches(bundle.matches);
         setSubstitutions(bundle.substitutions);
+        setFixtures(bundle.fixtures);
       })
       .catch((e) => setError(e instanceof Error ? e.message : "שגיאה"))
       .finally(() => setLoading(false));
@@ -123,14 +110,19 @@ export default function SeasonPlayerPage() {
     [substitutions, allowedMatchIds]
   );
 
+  const seasonExtras = useMemo(
+    () => ({ substitutions: filteredSubs, matches: filteredMatches, fixtures }),
+    [filteredSubs, filteredMatches, fixtures]
+  );
+
   const identityRow = useMemo(
     () => findRowByPlayerKey(computeSeasonImpact(events, players, squad), playerKey, players, squad),
     [events, players, squad, playerKey]
   );
 
   const allRows = useMemo(
-    () => computeSeasonImpact(filteredEvents, filteredPlayers, squad, players),
-    [filteredEvents, filteredPlayers, squad, players]
+    () => computeSeasonImpact(filteredEvents, filteredPlayers, squad, players, seasonExtras),
+    [filteredEvents, filteredPlayers, squad, players, seasonExtras]
   );
   const seasonRow = useMemo(() => {
     const row = findRowByPlayerKey(allRows, playerKey, players, squad);
@@ -152,11 +144,19 @@ export default function SeasonPlayerPage() {
   );
 
   const myMinutes = seasonRow ? (minutesByKey.get(seasonRow.key) ?? 0) : 0;
+  const myEfficiency = seasonRow ? efficiencyPer90(seasonRow.score, myMinutes) : 0;
 
   const matchLines = useMemo(
     () =>
-      computePlayerSeasonMatches(playerKey, filteredEvents, filteredPlayers, filteredMatches, squad),
-    [playerKey, filteredEvents, filteredPlayers, filteredMatches, squad]
+      computePlayerSeasonMatches(
+        playerKey,
+        filteredEvents,
+        filteredPlayers,
+        filteredMatches,
+        squad,
+        seasonExtras
+      ),
+    [playerKey, filteredEvents, filteredPlayers, filteredMatches, squad, seasonExtras]
   );
 
   useEffect(() => {
@@ -311,6 +311,13 @@ export default function SeasonPlayerPage() {
           </div>
           <div className="text-left text-sm text-[var(--muted)]">
             <p>
+              יעילות ל־90׳:{" "}
+              <b className="tabular text-[var(--text)]">
+                {myEfficiency > 0 ? "+" : ""}
+                {myEfficiency.toFixed(1)}
+              </b>
+            </p>
+            <p>
               ממוצע למשחק:{" "}
               <b className="tabular text-[var(--text)]">
                 {seasonRow.perMatch > 0 ? "+" : ""}
@@ -321,7 +328,7 @@ export default function SeasonPlayerPage() {
               משחקים: <b className="tabular text-[var(--text)]">{seasonRow.matchesPlayed}</b>
               <span className="text-[var(--muted-2)]">
                 {" "}
-                · {officialOnly ? "ליגה וגביע" : "כל המשחקים"}
+                · {officialOnly ? "ליגה וגביע" : "כל המשחקים"} · {Math.round(myMinutes)}׳
               </span>
             </p>
           </div>
@@ -353,8 +360,10 @@ export default function SeasonPlayerPage() {
           avg={avg(seasonRow.defLosses)}
           tone="danger"
         />
-        <MiniStat label="איומים רחבה" value={seasonRow.shotsInBox} avg={avg(seasonRow.shotsInBox)} />
-        <MiniStat label="איומים חוץ" value={seasonRow.shotsOutBox} avg={avg(seasonRow.shotsOutBox)} />
+        <MiniStat label="למסגרת" value={seasonRow.shotsOnTarget} avg={avg(seasonRow.shotsOnTarget)} />
+        <MiniStat label="מחוץ למסגרת" value={seasonRow.shotsOffTarget} avg={avg(seasonRow.shotsOffTarget)} />
+        <MiniStat label="איומים רחבה (ישן)" value={seasonRow.shotsInBox} avg={avg(seasonRow.shotsInBox)} />
+        <MiniStat label="איומים חוץ (ישן)" value={seasonRow.shotsOutBox} avg={avg(seasonRow.shotsOutBox)} />
         <DuelSeasonStat
           label="מאבקי אוויר"
           won={seasonRow.aerialWon}

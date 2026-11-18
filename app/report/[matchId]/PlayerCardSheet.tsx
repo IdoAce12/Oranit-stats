@@ -80,6 +80,9 @@ export function PlayerCardSheet({ stats, events, opponent, onClose }: Props) {
           <p className="mt-1 text-xs text-[var(--muted)]">
             {stats.minutesPlayed} דקות משחק
             {stats.isStarter ? " · פותח" : " · ספסל"}
+            {" · "}
+            יעילות {stats.efficiency > 0 ? "+" : ""}
+            {stats.efficiency.toFixed(1)}
           </p>
         </div>
 
@@ -118,10 +121,16 @@ export function PlayerCardSheet({ stats, events, opponent, onClose }: Props) {
 
         <Section title="איומים לשער">
           <div className="grid grid-cols-3 gap-2 text-center">
-            <Mini value={stats.shotsInBox} label="ברחבה" />
-            <Mini value={stats.shotsOutBox} label="מחוץ" />
+            <Mini value={stats.shotsOnTarget} label="למסגרת" />
+            <Mini value={stats.shotsOffTarget} label="מחוץ למסגרת" />
             <Mini value={stats.shotsTotal} label="סה״כ" bold />
           </div>
+          {(stats.shotsInBox > 0 || stats.shotsOutBox > 0) && (
+            <div className="mt-2 grid grid-cols-2 gap-2 text-center text-[11px] text-[var(--muted-2)]">
+              <Mini value={stats.shotsInBox} label="ברחבה (ישן)" />
+              <Mini value={stats.shotsOutBox} label="מחוץ (ישן)" />
+            </div>
+          )}
         </Section>
 
         {/* לוג אישי */}

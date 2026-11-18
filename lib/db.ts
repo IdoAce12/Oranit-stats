@@ -543,9 +543,10 @@ export async function loadSeasonBundle(): Promise<{
   matches: Match[];
   substitutions: Substitution[];
   matchesCount: number;
+  fixtures: IfaFixture[];
 }> {
   const supabase = requireClient();
-  const [events, players, sqRes, mRes, substitutions] = await Promise.all([
+  const [events, players, sqRes, mRes, substitutions, cache] = await Promise.all([
     fetchAllRows<MatchEvent>((from, to) =>
       supabase
         .from("events")
@@ -566,7 +567,7 @@ export async function loadSeasonBundle(): Promise<{
       .order("shirt_number", { ascending: true }),
     supabase
       .from("matches")
-      .select("id,opponent,match_date,our_team_name,status,match_type,ended_at,created_at,notes,final_half,final_minute")
+      .select("id,opponent,match_date,our_team_name,status,match_type,kickoff_at,ifa_key,ended_at,created_at,notes,final_half,final_minute")
       .order("match_date", { ascending: false })
       .limit(2000),
     fetchAllRows<Substitution>((from, to) =>
@@ -576,6 +577,7 @@ export async function loadSeasonBundle(): Promise<{
         .order("id", { ascending: true })
         .range(from, to)
     ).catch(() => [] as Substitution[]),
+    getIfaCache().catch(() => null),
   ]);
   if (sqRes.error) throw new Error(sqRes.error.message);
   if (mRes.error) throw new Error(mRes.error.message);
@@ -587,5 +589,6 @@ export async function loadSeasonBundle(): Promise<{
     matches,
     substitutions,
     matchesCount: matches.length,
+    fixtures: cache?.fixtures ?? [],
   };
 }

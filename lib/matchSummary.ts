@@ -44,7 +44,12 @@ export function buildMatchSummary(events: MatchEvent[], _players: Player[]): Mat
     });
   }
 
-  if (team.shotsInBox === 0 && team.shotsOutBox >= 3) {
+  if (team.shotsOnTarget === 0 && team.shotsOffTarget >= 3) {
+    insights.push({
+      text: "הרבה איומים מחוץ למסגרת, בלי איום למסגרת",
+      tone: "warn",
+    });
+  } else if (team.shotsInBox === 0 && team.shotsOutBox >= 3) {
     insights.push({
       text: "הרבה איומים מבחוץ, מעט מתוך הרחבה",
       tone: "warn",
@@ -82,7 +87,7 @@ export function buildMatchSummary(events: MatchEvent[], _players: Player[]): Mat
   const gkTotal = gkCountsTotal(team);
   if (gkTotal > 0) {
     insights.push({
-      text: `שוער: ${team.gkSaves} הדיפות · מסירות ${team.gkPassOk}/${team.gkPassMiss} · גובה ${team.gkAerialOk}/${team.gkAerialMiss} · יציאות ${team.gkExitOk}/${team.gkExitBad}`,
+      text: `שוער: ${team.gkSaves} הצלות · גובה ${team.gkAerialOk}/${team.gkAerialMiss} · יציאות ${team.gkExitOk}/${team.gkExitBad}`,
       tone: "good",
     });
   }

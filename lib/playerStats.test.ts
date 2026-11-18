@@ -7,8 +7,9 @@ describe("computeTeamTotals", () => {
     const events = [
       action("a", "goal"),
       action("a", "assist"),
+      action("b", "shot_on"),
+      action("b", "shot_off"),
       action("b", "shot", { shot_location: "in_box" }),
-      action("b", "shot", { shot_location: "out_box" }),
       action("c", "tackle", { zone: "att" }),
       action("c", "ball_loss", { zone: "def" }),
       action("", "corner_for"),
@@ -17,25 +18,31 @@ describe("computeTeamTotals", () => {
     const t = computeTeamTotals(events);
     expect(t.goals).toBe(1);
     expect(t.assists).toBe(1);
+    expect(t.shotsOnTarget).toBe(1);
+    expect(t.shotsOffTarget).toBe(2);
     expect(t.shotsInBox).toBe(1);
-    expect(t.shotsOutBox).toBe(1);
     expect(t.tackles.att).toBe(1);
     expect(t.losses.def).toBe(1);
     expect(t.cornersFor).toBe(1);
     expect(t.cornersAgainst).toBe(1);
-    expect(t.eventsTotal).toBe(8);
+    expect(t.eventsTotal).toBe(9);
   });
 
   it("סופר פעולות שוער", () => {
     const events = [
       action("gk", "gk_save"),
+      action("gk", "gk_save_regular"),
+      action("gk", "gk_save_penalty"),
       action("gk", "gk_pass_ok"),
       action("gk", "gk_pass_miss"),
       action("gk", "gk_aerial_ok"),
       action("gk", "gk_exit_bad"),
     ];
     const t = computeTeamTotals(events);
-    expect(t.gkSaves).toBe(1);
+    expect(t.gkSaves).toBe(3);
+    expect(t.gkSaveHard).toBe(1);
+    expect(t.gkSaveRegular).toBe(1);
+    expect(t.gkSavePenalty).toBe(1);
     expect(t.gkPassOk).toBe(1);
     expect(t.gkPassMiss).toBe(1);
     expect(t.gkAerialOk).toBe(1);

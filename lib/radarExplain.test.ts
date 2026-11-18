@@ -25,7 +25,7 @@ describe("describeRadarAxis", () => {
     const d = describeRadarAxis("attack", row, 80);
     expect(d.raw).toBe(3 * 3 + 6 + 4);
     expect(d.percentile).toBe(80);
-    expect(d.inputs.map((i) => i.label)).toEqual(["שערים", "איומים ברחבה", "מסירות מפתח"]);
+    expect(d.inputs.map((i) => i.label)).toEqual(["שערים", "איומים למסגרת / ברחבה", "מסירות מפתח"]);
   });
 
   it("מסביר השפעה לפי ציון Impact", () => {

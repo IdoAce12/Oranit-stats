@@ -1,3 +1,4 @@
+import { scoreForEvent } from "./impactScore";
 import { computePlayerMatchStats, computeTeamTotals } from "./playerStats";
 import { playerKeyOf } from "./playerKey";
 import { Match, MatchEvent, MatchType, Player, SquadPlayer, Substitution } from "./types";
@@ -35,6 +36,8 @@ export interface TableauMatchRow {
   shots_total: number;
   shots_in_box: number;
   shots_out_box: number;
+  shots_on_target: number;
+  shots_off_target: number;
   aerial_duels_won: number;
   aerial_duels_lost: number;
   ground_duels_won: number;
@@ -171,11 +174,7 @@ export function buildTableauSeasonTables(input: TableauSeasonInput): TableauSeas
     const turnovers = team.losses.def + team.losses.mid + team.losses.att;
     const duelsWon = team.aerialWon + team.groundWon;
     const duelsLost = team.aerialLost + team.groundLost;
-    const impactScore = matchEvents.reduce((s, e) => {
-      if (e.action_type === "goal") return s + 2;
-      if (e.action_type === "assist") return s + 2;
-      return s;
-    }, 0);
+    const impactScore = matchEvents.reduce((s, e) => s + scoreForEvent(e), 0);
 
     matches.push({
       match_id: match.id,
@@ -191,9 +190,11 @@ export function buildTableauSeasonTables(input: TableauSeasonInput): TableauSeas
       key_passes: team.keyPasses,
       recoveries,
       turnovers,
-      shots_total: team.shotsInBox + team.shotsOutBox,
+      shots_total: team.shotsOnTarget + team.shotsOffTarget,
       shots_in_box: team.shotsInBox,
       shots_out_box: team.shotsOutBox,
+      shots_on_target: team.shotsOnTarget,
+      shots_off_target: team.shotsOffTarget,
       aerial_duels_won: team.aerialWon,
       aerial_duels_lost: team.aerialLost,
       ground_duels_won: team.groundWon,
@@ -339,6 +340,8 @@ const MATCH_HEADERS: (keyof TableauMatchRow)[] = [
   "shots_total",
   "shots_in_box",
   "shots_out_box",
+  "shots_on_target",
+  "shots_off_target",
   "aerial_duels_won",
   "aerial_duels_lost",
   "ground_duels_won",

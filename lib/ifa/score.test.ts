@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { homeAwaySides, parseIfaScore } from "./score";
+import { concededGoalsForUs, homeAwaySides, parseIfaScore } from "./score";
+import { makeMatch } from "../testHelpers";
+import { ifaMatchKey } from "./parse";
 
 describe("parseIfaScore", () => {
   it("קורא בית–חוץ", () => {
@@ -26,5 +28,33 @@ describe("homeAwaySides", () => {
     expect(sides.awayIsUs).toBe(true);
     expect(sides.homeGoals).toBe(1);
     expect(sides.awayGoals).toBe(2);
+  });
+});
+
+describe("concededGoalsForUs", () => {
+  it("בבית: המספר השני הוא שערי היריבה", () => {
+    const match = makeMatch({
+      opponent: "טוברוק",
+      match_date: "2026-01-01",
+      ifa_key: ifaMatchKey("2026-01-01", "טוברוק"),
+    });
+    expect(
+      concededGoalsForUs(match, [
+        {
+          date: "2026-01-01",
+          opponent: "טוברוק",
+          home: true,
+          venue: "",
+          time: null,
+          score: "2-0",
+          gameId: "1",
+        },
+      ])
+    ).toBe(0);
+  });
+
+  it("בלי תוצאה מחזיר null", () => {
+    const match = makeMatch({ opponent: "טוברוק", match_date: "2026-01-01" });
+    expect(concededGoalsForUs(match, [])).toBeNull();
   });
 });

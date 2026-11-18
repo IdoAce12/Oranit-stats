@@ -10,7 +10,9 @@ import {
   computePlayerSeasonMatches,
   computeSeasonImpact,
   computeSeasonMinutesByKey,
+  efficiencyPer90,
 } from "@/lib/impactScore";
+import type { IfaFixture } from "@/lib/ifa/parse";
 import { findRowByPlayerKey } from "@/lib/playerKey";
 import { isSupabaseConfigured } from "@/lib/supabaseClient";
 import { MATCH_TYPE_LABELS, Match, MatchEvent, Player, SquadPlayer, Substitution } from "@/lib/types";
@@ -32,6 +34,7 @@ export default function GoalkeeperProfilePage() {
   const [squad, setSquad] = useState<SquadPlayer[]>([]);
   const [matches, setMatches] = useState<Match[]>([]);
   const [substitutions, setSubstitutions] = useState<Substitution[]>([]);
+  const [fixtures, setFixtures] = useState<IfaFixture[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [officialOnly, setOfficialOnly] = useState(true);
@@ -49,6 +52,7 @@ export default function GoalkeeperProfilePage() {
         setSquad(bundle.squad);
         setMatches(bundle.matches);
         setSubstitutions(bundle.substitutions);
+        setFixtures(bundle.fixtures);
       })
       .catch((e) => setError(e instanceof Error ? e.message : "שגיאה"))
       .finally(() => setLoading(false));
@@ -76,9 +80,14 @@ export default function GoalkeeperProfilePage() {
     [substitutions, allowedMatchIds]
   );
 
+  const seasonExtras = useMemo(
+    () => ({ substitutions: filteredSubs, matches: filteredMatches, fixtures }),
+    [filteredSubs, filteredMatches, fixtures]
+  );
+
   const allRows = useMemo(
-    () => computeSeasonImpact(filteredEvents, filteredPlayers, squad, players),
-    [filteredEvents, filteredPlayers, squad, players]
+    () => computeSeasonImpact(filteredEvents, filteredPlayers, squad, players, seasonExtras),
+    [filteredEvents, filteredPlayers, squad, players, seasonExtras]
   );
   const seasonRow = useMemo(
     () => findRowByPlayerKey(allRows, playerKey, players, squad),
@@ -90,10 +99,18 @@ export default function GoalkeeperProfilePage() {
     [filteredPlayers, filteredSubs, filteredMatches, filteredEvents, squad]
   );
   const myMinutes = seasonRow ? (minutesByKey.get(seasonRow.key) ?? 0) : 0;
+  const myEfficiency = seasonRow ? efficiencyPer90(seasonRow.score, myMinutes) : 0;
   const matchLines = useMemo(
     () =>
-      computePlayerSeasonMatches(playerKey, filteredEvents, filteredPlayers, filteredMatches, squad),
-    [playerKey, filteredEvents, filteredPlayers, filteredMatches, squad]
+      computePlayerSeasonMatches(
+        playerKey,
+        filteredEvents,
+        filteredPlayers,
+        filteredMatches,
+        squad,
+        seasonExtras
+      ),
+    [playerKey, filteredEvents, filteredPlayers, filteredMatches, squad, seasonExtras]
   );
 
   useEffect(() => {
@@ -176,19 +193,28 @@ export default function GoalkeeperProfilePage() {
             {seasonRow.score.toFixed(1)}
           </p>
           <p className="text-sm text-[var(--muted)]">
-            {seasonRow.matchesPlayed} משחקים · {Math.round(myMinutes)}׳
+            יעילות {myEfficiency > 0 ? "+" : ""}
+            {myEfficiency.toFixed(1)} · {seasonRow.matchesPlayed} משחקים · {Math.round(myMinutes)}׳
           </p>
         </div>
       </section>
 
-      <section className="mb-4 grid grid-cols-2 gap-2">
+      <section className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
         <article className="card p-4 text-center">
-          <p className="tabular text-3xl font-black text-violet-300">{seasonRow.gkSaves}</p>
-          <p className="mt-1 text-xs text-[var(--muted)]">הדיפת מפתח</p>
+          <p className="tabular text-3xl font-black text-violet-300">{seasonRow.gkSaveRegular}</p>
+          <p className="mt-1 text-xs text-[var(--muted)]">הצלה רגילה</p>
         </article>
         <article className="card p-4 text-center">
-          <p className="tabular text-3xl font-black text-[var(--accent)]">{Math.round(myMinutes)}</p>
-          <p className="mt-1 text-xs text-[var(--muted)]">דקות</p>
+          <p className="tabular text-3xl font-black text-violet-300">{seasonRow.gkSaveHard}</p>
+          <p className="mt-1 text-xs text-[var(--muted)]">הצלה קשה</p>
+        </article>
+        <article className="card p-4 text-center">
+          <p className="tabular text-3xl font-black text-amber-300">{seasonRow.gkSavePenalty}</p>
+          <p className="mt-1 text-xs text-[var(--muted)]">עצירת פנדל</p>
+        </article>
+        <article className="card p-4 text-center">
+          <p className="tabular text-3xl font-black text-[var(--accent)]">{seasonRow.gkCleanSheets}</p>
+          <p className="mt-1 text-xs text-[var(--muted)]">שער נקי</p>
         </article>
       </section>
 
@@ -201,11 +227,11 @@ export default function GoalkeeperProfilePage() {
         rate={pct(seasonRow.gkPassOk, passTotal)}
       />
       <OutcomeBlock
-        title="כדור גובה"
+        title="יציאה לכדור גובה"
         ok={seasonRow.gkAerialOk}
         miss={seasonRow.gkAerialMiss}
-        okLabel="הגיע"
-        missLabel="לא הגיע"
+        okLabel="מוצלחת"
+        missLabel="לא מוצלחת"
         rate={pct(seasonRow.gkAerialOk, aerialTotal)}
       />
       <OutcomeBlock
@@ -241,8 +267,9 @@ export default function GoalkeeperProfilePage() {
                   </p>
                 </div>
                 <p className="mt-2 text-xs text-[var(--muted)]">
-                  {line.gkSaves} הדיפה · מסירה {line.gkPassOk}/{line.gkPassMiss} · גובה {line.gkAerialOk}/
-                  {line.gkAerialMiss} · יציאה {line.gkExitOk}/{line.gkExitBad}
+                  {line.gkSaveRegular} רגילה · {line.gkSaveHard} קשה · {line.gkSavePenalty} פנדל
+                  {line.gkCleanSheets ? ` · ${line.gkCleanSheets} שער נקי` : ""} · גובה {line.gkAerialOk}/
+                  {line.gkAerialMiss}
                 </p>
               </li>
             ))}

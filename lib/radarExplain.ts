@@ -24,7 +24,7 @@ export interface RadarAxisExplain {
 
 const BLURBS: Record<RadarAxisKey, string> = {
   attack:
-    "כמה אתה מייצר שערים ומצבים מסוכנים. שער שווה הכי הרבה, איום מתוך הרחבה ומסירת מפתח מוסיפים כי הם פותחים סכנה לשער.",
+    "כמה אתה מייצר שערים ומצבים מסוכנים. שער שווה הכי הרבה, איום למסגרת (או איום ישן מתוך הרחבה) ומסירת מפתח מוסיפים.",
   creation:
     "כמה אתה מייצר לאחרים. בישול שווה כפול ממסירת מפתח, כי הוא הפך מצב לביצוע.",
   defense:
@@ -32,7 +32,7 @@ const BLURBS: Record<RadarAxisKey, string> = {
   control:
     "כמה אתה שומר על הכדור. כל משחק נותן בסיס, וכל איבוד מוריד. פחות איבודים = יותר שליטה.",
   finishing:
-    "הסיום מול השער: שערים ואיומים מתוך הרחבה. זה לא כולל איומים מחוץ לרחבה.",
+    "הסיום מול השער: שערים ואיומים למסגרת (ואיומים ישנים מתוך הרחבה).",
   impact:
     "ציון ה-Impact העונתי שלך. הוא נבנה מכל הפעולות שנרשמו במשחק — שערים, בישולים, חילוצים, איומים, מאבקים ואיבודים. ברדאר מוצג רק החלק החיובי, ואז הוא מושווה לשחקן עם ההשפעה הגבוהה ביותר בקבוצה.",
 };
@@ -40,7 +40,12 @@ const BLURBS: Record<RadarAxisKey, string> = {
 function attackInputs(row: RadarSource): RadarInputRow[] {
   return [
     { label: "שערים", value: row.goals, weight: "× 3", contribution: row.goals * 3 },
-    { label: "איומים ברחבה", value: row.shotsInBox, weight: "× 1", contribution: row.shotsInBox },
+    {
+      label: "איומים למסגרת / ברחבה",
+      value: (row.shotsOnTarget ?? 0) + row.shotsInBox,
+      weight: "× 1",
+      contribution: (row.shotsOnTarget ?? 0) + row.shotsInBox,
+    },
     { label: "מסירות מפתח", value: row.keyPasses, weight: "× 1", contribution: row.keyPasses },
   ];
 }
@@ -67,7 +72,12 @@ function controlInputs(row: RadarSource): RadarInputRow[] {
 function finishingInputs(row: RadarSource): RadarInputRow[] {
   return [
     { label: "שערים", value: row.goals, weight: "× 1", contribution: row.goals },
-    { label: "איומים ברחבה", value: row.shotsInBox, weight: "× 1", contribution: row.shotsInBox },
+    {
+      label: "איומים למסגרת / ברחבה",
+      value: (row.shotsOnTarget ?? 0) + row.shotsInBox,
+      weight: "× 1",
+      contribution: (row.shotsOnTarget ?? 0) + row.shotsInBox,
+    },
   ];
 }
 
@@ -88,11 +98,11 @@ const INPUTS: Record<RadarAxisKey, (row: RadarSource) => RadarInputRow[]> = {
 };
 
 const FORMULAS: Record<RadarAxisKey, string> = {
-  attack: "שערים×3 + איומים ברחבה + מסירות מפתח",
+  attack: "שערים×3 + איומים למסגרת/ברחבה + מסירות מפתח",
   creation: "בישולים×2 + מסירות מפתח",
   defense: "חילוצים",
   control: "מקס(0, משחקים×3 − איבודים)",
-  finishing: "שערים + איומים ברחבה",
+  finishing: "שערים + איומים למסגרת/ברחבה",
   impact: "מקס(0, ציון Impact)",
 };
 

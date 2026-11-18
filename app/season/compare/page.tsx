@@ -35,6 +35,7 @@ import {
 } from "@/lib/trendMetrics";
 import { uniqueTrendLabels } from "@/lib/trendLabel";
 import { MATCH_TYPE_LABELS, Match, MatchEvent, MatchType, Player, SquadPlayer, Substitution } from "@/lib/types";
+import type { IfaFixture } from "@/lib/ifa/parse";
 
 const LOAD_TIMEOUT_MS = 12000;
 
@@ -110,6 +111,7 @@ function ComparePageInner() {
   const [squad, setSquad] = useState<SquadPlayer[]>([]);
   const [matches, setMatches] = useState<Match[]>([]);
   const [subs, setSubs] = useState<Substitution[]>([]);
+  const [fixtures, setFixtures] = useState<IfaFixture[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedKeys, setSelectedKeys] = useState<string[]>(["", ""]);
@@ -131,6 +133,7 @@ function ComparePageInner() {
         setSquad(bundle.squad);
         setMatches(bundle.matches);
         setSubs(bundle.substitutions);
+        setFixtures(bundle.fixtures);
       })
       .catch((e) => setError(e instanceof Error ? e.message : "שגיאה"))
       .finally(() => setLoading(false));
@@ -198,11 +201,15 @@ function ComparePageInner() {
   const rows = useMemo(
     () =>
       filterFieldSeasonRows(
-        computeSeasonImpact(statsEvents, filteredPlayers, squad, players),
+        computeSeasonImpact(statsEvents, filteredPlayers, squad, players, {
+          substitutions: filteredSubs,
+          matches: filteredMatches,
+          fixtures,
+        }),
         squad,
         players
       ),
-    [statsEvents, filteredPlayers, squad, players]
+    [statsEvents, filteredPlayers, squad, players, filteredSubs, filteredMatches, fixtures]
   );
 
   const playerOptions = useMemo(() => {
@@ -238,8 +245,17 @@ function ComparePageInner() {
   );
 
   const allSeasonRows = useMemo(
-    () => filterFieldSeasonRows(computeSeasonImpact(events, players, squad), squad, players),
-    [events, players, squad]
+    () =>
+      filterFieldSeasonRows(
+        computeSeasonImpact(events, players, squad, players, {
+          substitutions: subs,
+          matches,
+          fixtures,
+        }),
+        squad,
+        players
+      ),
+    [events, players, squad, subs, matches, fixtures]
   );
 
   const present = useMemo<PresentPlayer[]>(() => {

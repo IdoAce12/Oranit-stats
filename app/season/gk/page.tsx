@@ -7,7 +7,8 @@ import { PageSkeleton } from "../../components/Skeleton";
 import { loadSeasonBundle } from "@/lib/db";
 import { downloadCsv } from "@/lib/exportCsv";
 import { isGkSeasonIdentity, pct } from "@/lib/gk";
-import { computeSeasonImpact, computeSeasonMinutesByKey } from "@/lib/impactScore";
+import { computeSeasonImpact, computeSeasonMinutesByKey, efficiencyPer90 } from "@/lib/impactScore";
+import type { IfaFixture } from "@/lib/ifa/parse";
 import { matchIdsForTypes, OFFICIAL_MATCH_TYPES } from "@/lib/matchFilter";
 import { isSupabaseConfigured } from "@/lib/supabaseClient";
 import { Match, MatchEvent, Player, SquadPlayer, Substitution } from "@/lib/types";
@@ -21,6 +22,7 @@ export default function GoalkeepersReportPage() {
   const [squad, setSquad] = useState<SquadPlayer[]>([]);
   const [matches, setMatches] = useState<Match[]>([]);
   const [substitutions, setSubstitutions] = useState<Substitution[]>([]);
+  const [fixtures, setFixtures] = useState<IfaFixture[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -37,6 +39,7 @@ export default function GoalkeepersReportPage() {
         setSquad(bundle.squad);
         setMatches(bundle.matches);
         setSubstitutions(bundle.substitutions);
+        setFixtures(bundle.fixtures);
       })
       .catch((e) => setError(e instanceof Error ? e.message : "שגיאה"))
       .finally(() => setLoading(false));
@@ -61,7 +64,11 @@ export default function GoalkeepersReportPage() {
   );
 
   const rows = useMemo(() => {
-    const impact = computeSeasonImpact(filteredEvents, filteredPlayers, squad, players);
+    const impact = computeSeasonImpact(filteredEvents, filteredPlayers, squad, players, {
+      substitutions: filteredSubs,
+      matches: filteredMatches,
+      fixtures,
+    });
     const minutes = computeSeasonMinutesByKey(
       filteredPlayers,
       filteredSubs,
@@ -71,12 +78,16 @@ export default function GoalkeepersReportPage() {
     );
     return impact
       .filter((row) => isGkSeasonIdentity(row, squad, players))
-      .map((row) => ({
-        ...row,
-        minutes: minutes.get(row.key) ?? 0,
-      }))
-      .sort((a, b) => b.gkSaves - a.gkSaves || b.minutes - a.minutes);
-  }, [filteredEvents, filteredPlayers, filteredSubs, filteredMatches, squad, players]);
+      .map((row) => {
+        const mins = minutes.get(row.key) ?? 0;
+        return {
+          ...row,
+          minutes: mins,
+          efficiency: efficiencyPer90(row.score, mins),
+        };
+      })
+      .sort((a, b) => b.score - a.score || b.minutes - a.minutes);
+  }, [filteredEvents, filteredPlayers, filteredSubs, filteredMatches, squad, players, fixtures]);
 
   const exportReport = () => {
     const lines = [
@@ -86,7 +97,10 @@ export default function GoalkeepersReportPage() {
         "שם",
         "משחקים",
         "דקות",
-        "הדיפת מפתח",
+        "הצלה רגילה",
+        "הצלה קשה",
+        "פנדל",
+        "שער נקי",
         "מסירה הגיע",
         "מסירה לא הגיע",
         "% מסירה",
@@ -97,6 +111,7 @@ export default function GoalkeepersReportPage() {
         "יציאה לא טובה",
         "% יציאה",
         "ציון",
+        "יעילות",
       ].join(","),
       ...rows.map((r) =>
         [
@@ -104,7 +119,10 @@ export default function GoalkeepersReportPage() {
           `"${r.label.replace(/"/g, '""')}"`,
           r.matchesPlayed,
           Math.round(r.minutes),
-          r.gkSaves,
+          r.gkSaveRegular,
+          r.gkSaveHard,
+          r.gkSavePenalty,
+          r.gkCleanSheets,
           r.gkPassOk,
           r.gkPassMiss,
           pct(r.gkPassOk, r.gkPassOk + r.gkPassMiss),
@@ -115,6 +133,7 @@ export default function GoalkeepersReportPage() {
           r.gkExitBad,
           pct(r.gkExitOk, r.gkExitOk + r.gkExitBad),
           r.score.toFixed(1),
+          r.efficiency.toFixed(1),
         ].join(",")
       ),
     ];
@@ -154,7 +173,10 @@ export default function GoalkeepersReportPage() {
                       <div className="min-w-0">
                         <p className="truncate font-extrabold">{row.label}</p>
                         <p className="text-xs text-[var(--muted)]">
-                          שוער · {row.matchesPlayed} מש׳ · {Math.round(row.minutes)}׳
+                          שוער · {row.matchesPlayed} מש׳ · {Math.round(row.minutes)}׳ · יעילות{" "}
+                          {row.efficiency > 0 ? "+" : ""}
+                          {row.efficiency.toFixed(1)}
+                          {row.gkCleanSheets > 0 ? ` · ${row.gkCleanSheets} שער נקי` : ""}
                         </p>
                       </div>
                       <p className="tabular text-lg font-black text-violet-300">
@@ -165,7 +187,7 @@ export default function GoalkeepersReportPage() {
                     <div className="grid grid-cols-4 gap-2 text-center text-[11px] text-[var(--muted)]">
                       <span>
                         <b className="block tabular text-base text-[var(--text)]">{row.gkSaves}</b>
-                        הדיפה
+                        הצלות
                       </span>
                       <span>
                         <b className="block tabular text-base text-[var(--text)]">

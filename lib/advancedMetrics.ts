@@ -1,3 +1,4 @@
+import { scoreForEvent } from "./impactScore";
 import { MatchEvent } from "./types";
 
 export const RADAR_AXES = [
@@ -27,18 +28,20 @@ export interface RadarSource {
   tackles: number;
   lossesTotal: number;
   shotsInBox: number;
+  shotsOnTarget?: number;
   score: number;
   matchesPlayed: number;
 }
 
 export function rawRadarFromSeason(row: RadarSource): RadarScores {
   const matches = Math.max(1, row.matchesPlayed);
+  const shotsDanger = (row.shotsOnTarget ?? 0) + row.shotsInBox;
   return {
-    attack: row.goals * 3 + row.shotsInBox + row.keyPasses,
+    attack: row.goals * 3 + shotsDanger + row.keyPasses,
     creation: row.assists * 2 + row.keyPasses,
     defense: row.tackles,
     control: Math.max(0, matches * 3 - row.lossesTotal),
-    finishing: row.goals + row.shotsInBox,
+    finishing: row.goals + shotsDanger,
     impact: Math.max(0, row.score),
   };
 }
@@ -123,8 +126,7 @@ export function computeTeamSeasonTrend(
     if (ev.action_type === "key_pass") row.keyPasses += 1;
     if (ev.action_type === "tackle") row.tackles += 1;
     if (ev.action_type === "ball_loss") row.losses += 1;
-    if (ev.action_type === "goal") row.score += 2;
-    if (ev.action_type === "assist") row.score += 2;
+    row.score += scoreForEvent(ev);
   }
   const sorted = Array.from(byMatch.values())
     .filter((r) => r.matchDate)

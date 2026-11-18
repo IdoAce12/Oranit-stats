@@ -2,6 +2,7 @@
 
 export type MetricKey =
   | "score"
+  | "efficiency"
   | "perMatch"
   | "goals"
   | "assists"
@@ -12,6 +13,7 @@ export type MetricKey =
 
 export const METRIC_LABELS: Record<MetricKey, string> = {
   score: "ציון",
+  efficiency: "יעילות",
   perMatch: "ממוצע",
   goals: "שערים",
   assists: "בישולים",
@@ -23,6 +25,7 @@ export const METRIC_LABELS: Record<MetricKey, string> = {
 
 export const METRIC_COLORS: Record<MetricKey, string> = {
   score: "#a78bfa",
+  efficiency: "#fbbf24",
   perMatch: "#a78bfa",
   goals: "#34d399",
   assists: "#60a5fa",

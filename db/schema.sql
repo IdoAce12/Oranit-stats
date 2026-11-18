@@ -53,10 +53,10 @@ create table if not exists public.events (
   match_id uuid not null references public.matches(id) on delete cascade,
   player_id uuid references public.players(id) on delete set null,
   action_type text not null check (action_type in (
-    'key_pass','tackle','ball_loss','shot','goal','assist',
+    'key_pass','tackle','ball_loss','shot','shot_on','shot_off','goal','assist',
     'corner_for','corner_against',
     'aerial_won','aerial_lost','ground_won','ground_lost',
-    'gk_save',
+    'gk_save','gk_save_regular','gk_save_hard','gk_save_penalty',
     'gk_pass_ok','gk_pass_miss',
     'gk_exit_ok','gk_exit_bad',
     'gk_aerial_ok','gk_aerial_miss',

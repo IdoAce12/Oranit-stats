@@ -12,7 +12,19 @@ export const SQUAD_POSITIONS = [
 
 export const MAX_GK_STARTERS = 1;
 
-export const GK_SAVE_ACTION: ActionType = "gk_save";
+/** כפתור לייב — פותח בחירת רגילה / קשה / פנדל. לא נרשם ישירות. */
+export const GK_SAVE_LABEL = "הצלה";
+
+export type GkSaveOutcome = {
+  action: ActionType;
+  label: string;
+};
+
+export const GK_SAVE_OUTCOMES: GkSaveOutcome[] = [
+  { action: "gk_save_regular", label: "רגילה" },
+  { action: "gk_save_hard", label: "קשה" },
+  { action: "gk_save_penalty", label: "פנדל" },
+];
 
 export type GkOutcomeGroup = {
   id: "pass" | "aerial" | "exit";
@@ -34,11 +46,11 @@ export const GK_OUTCOME_GROUPS: GkOutcomeGroup[] = [
   },
   {
     id: "aerial",
-    label: "כדור גובה",
+    label: "יציאה לכדור גובה",
     ok: "gk_aerial_ok",
     miss: "gk_aerial_miss",
-    okLabel: "הגיע",
-    missLabel: "לא הגיע",
+    okLabel: "מוצלחת",
+    missLabel: "לא מוצלחת",
   },
   {
     id: "exit",
@@ -52,6 +64,10 @@ export const GK_OUTCOME_GROUPS: GkOutcomeGroup[] = [
 
 export interface GkCountBag {
   gkSaves: number;
+  gkSaveRegular: number;
+  gkSaveHard: number;
+  gkSavePenalty: number;
+  gkCleanSheets: number;
   gkPassOk: number;
   gkPassMiss: number;
   gkAerialOk: number;
@@ -63,6 +79,10 @@ export interface GkCountBag {
 export function emptyGkCounts(): GkCountBag {
   return {
     gkSaves: 0,
+    gkSaveRegular: 0,
+    gkSaveHard: 0,
+    gkSavePenalty: 0,
+    gkCleanSheets: 0,
     gkPassOk: 0,
     gkPassMiss: 0,
     gkAerialOk: 0,
@@ -74,8 +94,22 @@ export function emptyGkCounts(): GkCountBag {
 
 export function addGkCount(bag: GkCountBag, action: ActionType): boolean {
   switch (action) {
-    case "gk_save":
+    case "gk_save_regular":
       bag.gkSaves += 1;
+      bag.gkSaveRegular += 1;
+      return true;
+    case "gk_save_hard":
+      bag.gkSaves += 1;
+      bag.gkSaveHard += 1;
+      return true;
+    case "gk_save_penalty":
+      bag.gkSaves += 1;
+      bag.gkSavePenalty += 1;
+      return true;
+    case "gk_save":
+      // היסטורי: "הדיפת מפתח" → הצלה קשה
+      bag.gkSaves += 1;
+      bag.gkSaveHard += 1;
       return true;
     case "gk_pass_ok":
     case "gk_accurate_pass":
@@ -153,6 +187,10 @@ export function isGkSeasonIdentity(
   }
   return (
     (row.gkSaves ?? 0) +
+      (row.gkSaveRegular ?? 0) +
+      (row.gkSaveHard ?? 0) +
+      (row.gkSavePenalty ?? 0) +
+      (row.gkCleanSheets ?? 0) +
       (row.gkPassOk ?? 0) +
       (row.gkPassMiss ?? 0) +
       (row.gkAerialOk ?? 0) +
@@ -163,8 +201,22 @@ export function isGkSeasonIdentity(
   );
 }
 
+/** שוער שקיבל שער נקי: מי ששיחק הכי הרבה דקות במשחק (שוויון — מספר חולצה נמוך). */
+export function pickCleanSheetGoalkeeper(
+  matchPlayers: Player[],
+  minutesByPlayerId: Map<string, number>,
+  squad: SquadPlayer[] = []
+): Player | null {
+  const ranked = matchPlayers
+    .filter((p) => playerIsGoalkeeper(p, squad))
+    .map((p) => ({ p, minutes: minutesByPlayerId.get(p.id) ?? 0 }))
+    .filter((x) => x.minutes > 0)
+    .sort((a, b) => b.minutes - a.minutes || a.p.shirt_number - b.p.shirt_number);
+  return ranked[0]?.p ?? null;
+}
+
 export function seasonProfileHref(
-  row: { key: string; squadPlayerId: string | null },
+  row: { key: string; squadPlayerId: string | null } & Partial<GkCountBag>,
   squad: SquadPlayer[],
   players: Player[] = []
 ): string {

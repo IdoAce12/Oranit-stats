@@ -14,6 +14,9 @@ describe("isGoalkeeper", () => {
 describe("isGkAction", () => {
   it("מסמן רק פעולות שוער", () => {
     expect(isGkAction("gk_save")).toBe(true);
+    expect(isGkAction("gk_save_regular")).toBe(true);
+    expect(isGkAction("gk_save_hard")).toBe(true);
+    expect(isGkAction("gk_save_penalty")).toBe(true);
     expect(isGkAction("gk_pass_ok")).toBe(true);
     expect(isGkAction("gk_pass_miss")).toBe(true);
     expect(isGkAction("gk_exit_ok")).toBe(true);

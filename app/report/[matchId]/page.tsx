@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { getEvents, getMatch, getPlayers, getSubstitutions, reopenMatch, updateMatchNotes } from "@/lib/db";
+import { getEvents, getIfaCache, getMatch, getPlayers, getSubstitutions, listSquad, reopenMatch, updateMatchNotes } from "@/lib/db";
+import { concededGoalsForUs } from "@/lib/ifa/score";
+import type { IfaFixture } from "@/lib/ifa/parse";
 import { getPending } from "@/lib/eventQueue";
 import {
   downloadCsv,
@@ -17,7 +19,7 @@ import { buildMatchSummary, zoneHeatPercent } from "@/lib/matchSummary";
 import { clockDisplay, readClockState } from "@/lib/matchClock";
 import { isSupabaseConfigured } from "@/lib/supabaseClient";
 import { gkCountsTotal, playerIsGoalkeeper } from "@/lib/gk";
-import { MatchEvent, Match, Player, Substitution, ZONE_LABELS } from "@/lib/types";
+import { MatchEvent, Match, Player, SquadPlayer, Substitution, ZONE_LABELS } from "@/lib/types";
 import { AppHeader } from "../../components/AppHeader";
 import { LiveClockBadge } from "./LiveClockBadge";
 import { GkCardSheet } from "./GkCardSheet";
@@ -36,6 +38,8 @@ export default function ReportPage() {
   const [players, setPlayers] = useState<Player[]>([]);
   const [events, setEvents] = useState<MatchEvent[]>([]);
   const [subs, setSubs] = useState<Substitution[]>([]);
+  const [squad, setSquad] = useState<SquadPlayer[]>([]);
+  const [fixtures, setFixtures] = useState<IfaFixture[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reopening, setReopening] = useState(false);
@@ -52,11 +56,13 @@ export default function ReportPage() {
     }
     (async () => {
       try {
-        const [m, ps, evs, subList] = await Promise.all([
+        const [m, ps, evs, subList, cache, sq] = await Promise.all([
           getMatch(matchId),
           getPlayers(matchId),
           getEvents(matchId),
           getSubstitutions(matchId).catch(() => [] as Substitution[]),
+          getIfaCache().catch(() => null),
+          listSquad().catch(() => [] as SquadPlayer[]),
         ]);
         setMatch(m);
         setPlayers(ps);
@@ -65,6 +71,8 @@ export default function ReportPage() {
         for (const row of pendingForMatch) byId.set(row.id, row);
         setEvents([...byId.values()]);
         setSubs(subList);
+        setFixtures(cache?.fixtures ?? []);
+        setSquad(sq);
         setNotes(m?.notes ?? "");
       } catch (e) {
         setError(e instanceof Error ? e.message : "שגיאה בטעינה");
@@ -85,8 +93,10 @@ export default function ReportPage() {
       substitutions: subs,
       match,
       liveFinalMinute,
+      concededGoals: match ? concededGoalsForUs(match, fixtures) : null,
+      squad,
     }),
-    [subs, match, liveFinalMinute]
+    [subs, match, liveFinalMinute, fixtures, squad]
   );
 
   const playerStats = useMemo(
@@ -107,10 +117,10 @@ export default function ReportPage() {
     () =>
       playerStats.filter((p) => {
         const player = players.find((x) => x.id === p.playerId);
-        if (player && playerIsGoalkeeper(player)) return true;
+        if (player && playerIsGoalkeeper(player, squad)) return true;
         return gkCountsTotal(p) > 0;
       }),
-    [playerStats, players]
+    [playerStats, players, squad]
   );
   const gkIds = useMemo(() => new Set(gkRows.map((r) => r.playerId)), [gkRows]);
   const fieldStats = useMemo(
@@ -354,7 +364,7 @@ export default function ReportPage() {
             <StatCard value={team.goals} label="שערים" tone="accent" />
             <StatCard value={team.assists} label="בישולים" tone="info" />
             <StatCard value={team.keyPasses} label="מסירות מפתח" tone="info" />
-            <StatCard value={`${team.shotsInBox}/${team.shotsOutBox}`} label="איומים רחבה/חוץ" />
+            <StatCard value={`${team.shotsOnTarget}/${team.shotsOffTarget}`} label="איומים למסגרת/מחוץ" />
             <StatCard
               value={`זכה ${team.aerialWon} · הפסיד ${team.aerialLost}`}
               label="מאבקי אוויר"
@@ -401,9 +411,9 @@ export default function ReportPage() {
             <section className="card mb-4 p-4">
               <p className="label mb-3">שוערים — מדדים נפרדים</p>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                <StatCard value={team.gkSaves} label="הדיפת מפתח" tone="info" />
+                <StatCard value={team.gkSaves} label="הצלות" tone="info" />
                 <StatCard value={`${team.gkPassOk}/${team.gkPassMiss}`} label="מסירה הגיע/לא" />
-                <StatCard value={`${team.gkAerialOk}/${team.gkAerialMiss}`} label="גובה הגיע/לא" tone="info" />
+                <StatCard value={`${team.gkAerialOk}/${team.gkAerialMiss}`} label="גובה מוצלח/לא" tone="info" />
                 <StatCard value={`${team.gkExitOk}/${team.gkExitBad}`} label="יציאה טובה/לא" />
               </div>
             </section>
@@ -415,27 +425,27 @@ export default function ReportPage() {
                 title="דוח שוערים"
                 exportId="goalkeepers"
                 onExport={exportOne}
-                headers={["הדיפות", "מסירה ✓", "מסירה ✕", "גובה ✓", "גובה ✕", "יציאה ✓", "יציאה ✕", "דק׳"]}
+                headers={["רגילה", "קשה", "פנדל", "נקי", "גובה ✓", "גובה ✕", "ציון", "דק׳"]}
                 rows={gkRows}
-                sortKey={(r) => r.gkSaves}
+                sortKey={(r) => r.score}
                 cells={(r) => [
-                  r.gkSaves,
-                  r.gkPassOk,
-                  r.gkPassMiss,
+                  r.gkSaveRegular,
+                  r.gkSaveHard,
+                  r.gkSavePenalty,
+                  r.gkCleanSheets,
                   r.gkAerialOk,
                   r.gkAerialMiss,
-                  r.gkExitOk,
-                  r.gkExitBad,
+                  Number(r.score.toFixed(1)),
                   r.minutesPlayed,
                 ]}
                 cellLabels={(r) => [
-                  r.gkSaves,
-                  r.gkPassOk,
-                  r.gkPassMiss,
+                  r.gkSaveRegular,
+                  r.gkSaveHard,
+                  r.gkSavePenalty,
+                  r.gkCleanSheets,
                   r.gkAerialOk,
                   r.gkAerialMiss,
-                  r.gkExitOk,
-                  r.gkExitBad,
+                  `${r.score > 0 ? "+" : ""}${r.score.toFixed(1)}`,
                   r.minutesPlayed,
                 ]}
                 onPlayer={setCardPlayerId}
@@ -449,12 +459,13 @@ export default function ReportPage() {
             title="דוח ציון (Impact)"
             exportId="scores"
             onExport={exportOne}
-            headers={["ציון", "דקות"]}
+            headers={["ציון", "יעילות", "דקות"]}
             rows={fieldStats}
             sortKey={(r) => r.score}
-            cells={(r) => [Number(r.score.toFixed(1)), r.minutesPlayed]}
+            cells={(r) => [Number(r.score.toFixed(1)), Number(r.efficiency.toFixed(1)), r.minutesPlayed]}
             cellLabels={(r) => [
               `${r.score > 0 ? "+" : ""}${r.score.toFixed(1)}`,
+              `${r.efficiency > 0 ? "+" : ""}${r.efficiency.toFixed(1)}`,
               r.minutesPlayed,
             ]}
             onPlayer={setCardPlayerId}
@@ -567,10 +578,10 @@ export default function ReportPage() {
             title="איומים לשער"
             exportId="shots"
             onExport={exportOne}
-            headers={["ברחבה", "מחוץ", "סה״כ"]}
+            headers={["למסגרת", "מחוץ למסגרת", "סה״כ"]}
             rows={fieldStats}
             sortKey={(r) => r.shotsTotal}
-            cells={(r) => [r.shotsInBox, r.shotsOutBox, r.shotsTotal]}
+            cells={(r) => [r.shotsOnTarget, r.shotsOffTarget, r.shotsTotal]}
             onPlayer={setCardPlayerId}
             accentCol={0}
             boldLast
