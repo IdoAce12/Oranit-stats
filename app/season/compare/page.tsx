@@ -7,7 +7,7 @@ import { TrendChart, TrendPoint } from "../../components/TrendChart";
 import { AppHeader } from "../../components/AppHeader";
 import { PageSkeleton } from "../../components/Skeleton";
 import { MatchTypeChips, RateModeToggle } from "../../components/SeasonFilters";
-import { loadSeasonBundle } from "@/lib/db";
+import { loadSeasonBundle, SEASON_BUNDLE_TIMEOUT_MS } from "@/lib/db";
 import { computeAttackingPressByKey, AttackingPressRow } from "@/lib/attackingPress";
 import { buildCompareRadar, roundMetric } from "@/lib/advancedMetrics";
 import {
@@ -36,8 +36,6 @@ import {
 import { uniqueTrendLabels } from "@/lib/trendLabel";
 import { MATCH_TYPE_LABELS, Match, MatchEvent, MatchType, Player, SquadPlayer, Substitution } from "@/lib/types";
 import type { IfaFixture } from "@/lib/ifa/parse";
-
-const LOAD_TIMEOUT_MS = 12000;
 
 const COMPARE_METRICS: MetricKey[] = [
   "score",
@@ -126,7 +124,7 @@ function ComparePageInner() {
       setError("Supabase לא מחובר");
       return;
     }
-    withTimeout(loadSeasonBundle(), LOAD_TIMEOUT_MS)
+    withTimeout(loadSeasonBundle(), SEASON_BUNDLE_TIMEOUT_MS)
       .then((bundle) => {
         setEvents(bundle.events);
         setPlayers(bundle.players);

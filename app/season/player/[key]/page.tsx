@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { loadSeasonBundle } from "@/lib/db";
+import { loadSeasonBundle, SEASON_BUNDLE_TIMEOUT_MS } from "@/lib/db";
 import {
   computePlayerSeasonMatches,
   computeSeasonImpact,
@@ -40,8 +40,6 @@ const PLAYER_TREND_METRICS: MetricKey[] = [
   "losses",
 ];
 
-const LOAD_TIMEOUT_MS = 12000;
-
 function emptySeasonRow(base: SeasonImpact): SeasonImpact {
   return emptySeasonImpact({
     key: base.key,
@@ -75,7 +73,7 @@ export default function SeasonPlayerPage() {
       setError("Supabase לא מחובר");
       return;
     }
-    withTimeout(loadSeasonBundle(), LOAD_TIMEOUT_MS)
+    withTimeout(loadSeasonBundle(), SEASON_BUNDLE_TIMEOUT_MS)
       .then((bundle) => {
         setEvents(bundle.events);
         setPlayers(bundle.players);

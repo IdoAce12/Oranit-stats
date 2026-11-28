@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { AppHeader } from "../../../components/AppHeader";
 import { PageSkeleton } from "../../../components/Skeleton";
-import { loadSeasonBundle } from "@/lib/db";
+import { loadSeasonBundle, SEASON_BUNDLE_TIMEOUT_MS } from "@/lib/db";
 import {
   computePlayerSeasonMatches,
   computeSeasonImpact,
@@ -20,8 +20,6 @@ import { matchIdsForTypes, OFFICIAL_MATCH_TYPES } from "@/lib/matchFilter";
 import { withTimeout } from "@/lib/withTimeout";
 import { useAuth } from "../../../components/AuthProvider";
 import { isGkSeasonIdentity, pct } from "@/lib/gk";
-
-const LOAD_TIMEOUT_MS = 12000;
 
 export default function GoalkeeperProfilePage() {
   const params = useParams<{ key: string }>();
@@ -45,7 +43,7 @@ export default function GoalkeeperProfilePage() {
       setError("Supabase לא מחובר");
       return;
     }
-    withTimeout(loadSeasonBundle(), LOAD_TIMEOUT_MS)
+    withTimeout(loadSeasonBundle(), SEASON_BUNDLE_TIMEOUT_MS)
       .then((bundle) => {
         setEvents(bundle.events);
         setPlayers(bundle.players);

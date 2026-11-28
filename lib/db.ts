@@ -1,5 +1,6 @@
 import { getSupabase } from "./supabaseClient";
 import { matchIfaKey, type IfaFixture, type IfaStandingRow } from "./ifa/parse";
+import { paginateAllRows, type PageRun } from "./paginateAllRows";
 import { capInsaneMinute } from "./playingMinutes";
 import { parseTrainings, type Training } from "./trainings";
 import { Half, Match, MatchEvent, MatchType, Player, SquadPlayer, Substitution } from "./types";
@@ -20,22 +21,14 @@ function requireClient() {
 }
 
 const PAGE_SIZE = 1000;
+/** כמה עמודי range למשוך במקביל אחרי העמוד הראשון — מקצר טעינת עונה עם אלפי אירועים. */
+const FETCH_CONCURRENCY = 4;
 
-async function fetchAllRows<T>(
-  run: (
-    from: number,
-    to: number
-  ) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>
-): Promise<T[]> {
-  const all: T[] = [];
-  for (let from = 0; ; from += PAGE_SIZE) {
-    const { data, error } = await run(from, from + PAGE_SIZE - 1);
-    if (error) throw new Error(error.message);
-    const rows = data ?? [];
-    all.push(...rows);
-    if (rows.length < PAGE_SIZE) break;
-  }
-  return all;
+/** דד-ליין ל־loadSeasonBundle במסכי נתונים — מספיק ל־4k+ אירועים ברשת איטית. */
+export const SEASON_BUNDLE_TIMEOUT_MS = 45000;
+
+async function fetchAllRows<T>(run: PageRun<T>): Promise<T[]> {
+  return paginateAllRows(run, PAGE_SIZE, FETCH_CONCURRENCY);
 }
 
 // ---------------- סגל קבוע ----------------
@@ -577,7 +570,15 @@ export async function loadSeasonBundle(): Promise<{
         .order("id", { ascending: true })
         .range(from, to)
     ).catch(() => [] as Substitution[]),
-    getIfaCache().catch(() => null),
+    // רק fixtures — בלי standings כבדים; לא חוסם את הטעינה אם נכשל
+    Promise.resolve(
+      supabase.from("ifa_cache").select("fixtures").eq("id", "current").maybeSingle()
+    )
+      .then((res) => {
+        if (res.error) return [] as IfaFixture[];
+        return ((res.data as { fixtures?: IfaFixture[] } | null)?.fixtures ?? []) as IfaFixture[];
+      })
+      .catch(() => [] as IfaFixture[]),
   ]);
   if (sqRes.error) throw new Error(sqRes.error.message);
   if (mRes.error) throw new Error(mRes.error.message);
@@ -589,6 +590,6 @@ export async function loadSeasonBundle(): Promise<{
     matches,
     substitutions,
     matchesCount: matches.length,
-    fixtures: cache?.fixtures ?? [],
+    fixtures: cache,
   };
 }

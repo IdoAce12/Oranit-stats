@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { AppHeader } from "../../components/AppHeader";
 import { PageSkeleton } from "../../components/Skeleton";
-import { loadSeasonBundle } from "@/lib/db";
+import { loadSeasonBundle, SEASON_BUNDLE_TIMEOUT_MS } from "@/lib/db";
 import { downloadCsv } from "@/lib/exportCsv";
 import { isGkSeasonIdentity, pct } from "@/lib/gk";
 import { computeSeasonImpact, computeSeasonMinutesByKey, efficiencyPer90 } from "@/lib/impactScore";
@@ -13,8 +13,6 @@ import { matchIdsForTypes, OFFICIAL_MATCH_TYPES } from "@/lib/matchFilter";
 import { isSupabaseConfigured } from "@/lib/supabaseClient";
 import { Match, MatchEvent, Player, SquadPlayer, Substitution } from "@/lib/types";
 import { withTimeout } from "@/lib/withTimeout";
-
-const LOAD_TIMEOUT_MS = 12000;
 
 export default function GoalkeepersReportPage() {
   const [events, setEvents] = useState<MatchEvent[]>([]);
@@ -32,7 +30,7 @@ export default function GoalkeepersReportPage() {
       setError("Supabase לא מחובר");
       return;
     }
-    withTimeout(loadSeasonBundle(), LOAD_TIMEOUT_MS)
+    withTimeout(loadSeasonBundle(), SEASON_BUNDLE_TIMEOUT_MS)
       .then((bundle) => {
         setEvents(bundle.events);
         setPlayers(bundle.players);

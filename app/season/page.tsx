@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { loadSeasonBundle } from "@/lib/db";
+import { loadSeasonBundle, SEASON_BUNDLE_TIMEOUT_MS } from "@/lib/db";
 import { downloadCsv, seasonTableCsv } from "@/lib/exportCsv";
 import { downloadTableauSeasonWorkbook } from "@/lib/tableauExport";
 import {
@@ -91,8 +91,6 @@ const METRIC_ORDER: SortKey[] = [
   "matchesPlayed",
 ];
 
-const LOAD_TIMEOUT_MS = 12000;
-
 const COUNT_KEYS = new Set<SortKey>([
   "score",
   "goals",
@@ -146,7 +144,7 @@ export default function SeasonPage() {
     }
     setLoading(true);
     setError(null);
-    withTimeout(loadSeasonBundle(), LOAD_TIMEOUT_MS)
+    withTimeout(loadSeasonBundle(), SEASON_BUNDLE_TIMEOUT_MS)
       .then((bundle) => {
         setEvents(bundle.events);
         setPlayers(bundle.players);
