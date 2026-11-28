@@ -58,19 +58,36 @@ export function fixtureForMatch(match: Match, fixtures: IfaFixture[]): IfaFixtur
   );
 }
 
+function sidesForMatch(match: Match, fixtures: IfaFixture[]) {
+  const fixture = fixtureForMatch(match, fixtures);
+  if (!fixture) return null;
+  return {
+    fixture,
+    sides: homeAwaySides({
+      opponent: fixture.opponent,
+      home: fixture.home,
+      score: fixture.score,
+    }),
+  };
+}
+
 /**
  * כמה ספגנו לפי תוצאת ההתאחדות. null = אין תוצאה, לא מנחשים.
  * שער נקי רק כשהערך הוא 0.
  */
 export function concededGoalsForUs(match: Match, fixtures: IfaFixture[]): number | null {
-  const fixture = fixtureForMatch(match, fixtures);
-  if (!fixture) return null;
-  const sides = homeAwaySides({
-    opponent: fixture.opponent,
-    home: fixture.home,
-    score: fixture.score,
-  });
-  if (sides.homeIsUs) return sides.awayGoals;
-  if (sides.awayIsUs) return sides.homeGoals;
+  const hit = sidesForMatch(match, fixtures);
+  if (!hit) return null;
+  if (hit.sides.homeIsUs) return hit.sides.awayGoals;
+  if (hit.sides.awayIsUs) return hit.sides.homeGoals;
+  return null;
+}
+
+/** כמה הבקענו לפי תוצאת ההתאחדות. null = אין תוצאה. */
+export function scoredGoalsForUs(match: Match, fixtures: IfaFixture[]): number | null {
+  const hit = sidesForMatch(match, fixtures);
+  if (!hit) return null;
+  if (hit.sides.homeIsUs) return hit.sides.homeGoals;
+  if (hit.sides.awayIsUs) return hit.sides.awayGoals;
   return null;
 }

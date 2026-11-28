@@ -337,6 +337,7 @@ export default function SeasonPage() {
         players: filteredPlayers,
         squad,
         substitutions: filteredSubs,
+        fixtures,
       });
     } finally {
       setExporting(false);
